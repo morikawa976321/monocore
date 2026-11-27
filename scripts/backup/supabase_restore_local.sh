@@ -8,7 +8,7 @@ set -Eeuo pipefail
 # Required:
 #   BACKUP_RUN_DIR     Directory that contains schema.sql and data.dump
 # Optional:
-#   LOCAL_DB_URL         Local DB URL (default: postgresql://postgres:postgres@127.0.0.1:54322/postgres)
+#   LOCAL_DB_URL         Local DB URL (default: postgresql://postgres:postgres@127.0.0.1:54522/postgres)
 #   PG_RESTORE_VERIFY    If 1 (default), require pg_restore --verbose "processing data" count to
 #                        match active TABLE DATA TOC entries, and run post-restore row sanity checks.
 #   PG_CLIENT_MODE       auto | local | docker (default: auto)
@@ -29,7 +29,7 @@ set -Eeuo pipefail
 #   ./scripts/backup/supabase_restore_local.sh
 
 BACKUP_RUN_DIR="${BACKUP_RUN_DIR:-}"
-LOCAL_DB_URL="${LOCAL_DB_URL:-postgresql://postgres:postgres@127.0.0.1:54322/postgres}"
+LOCAL_DB_URL="${LOCAL_DB_URL:-postgresql://postgres:postgres@127.0.0.1:54522/postgres}"
 PG_CLIENT_MODE="${PG_CLIENT_MODE:-auto}"
 PG_DOCKER_IMAGE="${PG_DOCKER_IMAGE:-postgres:17-alpine}"
 RESTORE_DATA_ONLY="${RESTORE_DATA_ONLY:-0}"
@@ -205,7 +205,7 @@ log "Backup directory: ${BACKUP_RUN_DIR}"
 log "Postgres client mode: ${PG_CLIENT_MODE}"
 log "Target local DB: ${LOCAL_DB_URL}"
 if [[ -n "${MSYSTEM:-}" ]] && [[ "${PG_CLIENT_MODE}" == "docker" ]]; then
-  log "Git Bash + Docker: if psql cannot connect to Postgres on the host, try LOCAL_DB_URL with host.docker.internal:54322 (see docs/supabase-backup.md)."
+  log "Git Bash + Docker: if psql cannot connect to Postgres on the host, try LOCAL_DB_URL with host.docker.internal:54522 (see docs/supabase-backup.md)."
 fi
 log "Note: globals.sql is intentionally skipped."
 

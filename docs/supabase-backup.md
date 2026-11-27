@@ -92,7 +92,7 @@ export RESTORE_DATA_ONLY='1'
 Git Bash では `/c/Users/...`、WSL では `/mnt/c/Users/...` を使う。必要に応じて接続先を変更する。
 
 ```bash
-export LOCAL_DB_URL='postgresql://postgres:postgres@127.0.0.1:54322/postgres'
+export LOCAL_DB_URL='postgresql://postgres:postgres@127.0.0.1:54522/postgres'
 ```
 
 マイグレーションが `goals` 等を seed している場合は、restore 前に `TRUNCATE ... CASCADE` が必要（同期スクリプトは public 全テーブルを truncate する）。

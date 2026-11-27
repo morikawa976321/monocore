@@ -14,7 +14,7 @@
 # Requirements: npx supabase (linked project), docker (pg_dump/psql/pg_restore), local supabase up.
 # Optional:
 #   BACKUP_ROOT   default: <repo>/backups/manual
-#   LOCAL_DB_URL  default: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+#   LOCAL_DB_URL  default: postgresql://postgres:postgres@127.0.0.1:54522/postgres
 #   PG_DOCKER_IMAGE default: postgres:17
 #   PG_RESTORE_EXCLUDE_TABLE_DATA  extra TOC exclusions (merged with script defaults)
 
@@ -34,7 +34,7 @@ fi
 cd "${REPO_ROOT}"
 
 BACKUP_ROOT="${BACKUP_ROOT:-${REPO_ROOT}/backups/manual}"
-LOCAL_DB_URL="${LOCAL_DB_URL:-postgresql://postgres:postgres@127.0.0.1:54322/postgres}"
+LOCAL_DB_URL="${LOCAL_DB_URL:-postgresql://postgres:postgres@127.0.0.1:54522/postgres}"
 PG_DOCKER_IMAGE="${PG_DOCKER_IMAGE:-postgres:17}"
 RESTORE_SCRIPT="${SCRIPT_DIR}/supabase_restore_local.sh"
 
