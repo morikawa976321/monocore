@@ -132,12 +132,15 @@ AIエージェントは、以下のクラスの組み合わせルールにのみ
 2. オーバーレイ表示中は、背面のナビが前面で操作可能にならないようにする。
 3. 競合時は局所的に `z-*` を足さず、スケール全体で再配置する。
 
-## 10. 禁止事項の確認（Agent Checking Rules）
-実装完了時、Agentは生成したコードが以下の条件を満たしているか自己検証しなければならない。
-1. `shadow` で始まるクラスが一つもないか？
-2. `[ ]` を使った任意値の Tailwind クラス指定がないか？
-3. `rounded-md` 以上の大きな角丸が使用されていないか？
-4. 色指定に **`neutral`, `amber`, `red`, `transparent` 以外が含まれていないか？（`white`, `black`, `slate` 等はすべて禁止）**
-5. `dark:` の指定が漏れていないか？
-6. アニメーションに `animate-*` などの装飾的クラスが使われていないか？
+## 10. 禁止事項の確認（lint が検査する）
+以下は `npm run lint`（`scripts/eslint-plugin-monocore.mjs`）が検査し、コミット・push・本番のビルドで止める（2026-11-30 から。それまでは実装を終えた Agent が自分で確かめるチェックリストだった）。許す値の正は lint の実装で、ここは理由と使い分けを持つ。
+1. 影のクラス（`shadow-*`・`drop-shadow-*` など）が無い（§2-3）
+2. `[ ]`・`( )` を使った任意値の指定が無い（§2-1）
+3. 角丸は `rounded`・`rounded-sm` だけ。`rounded-full` は縦横が同じ（`w-N h-N` か `size-N`）円のときだけ（§6）
+4. 色は `neutral`・`amber`・`red`・`transparent`（と `current`・`inherit`）だけ。`white`・`black`・`slate` 等は不可（§3）
+5. 同じクラスの文字列の中で、色に対応する `dark:` の色がある。両モードで同じ色と決めた `neutral-500`（Disabled）と、画面を覆う暗転の幕（`inset-0` と `bg-neutral-950`）は除く
+6. `animate-*` は読み込み中の表示の `animate-spin` だけ
+7. 文字の大きさ（§4）、z-index の段（§9）、ボタン・入力欄は `components/ui` を使うこと（§8）
+
+lint が検査しないので、自分で確かめるもの: 大きな面に極端な白・黒を使わない（§2-2）、余白の段（§5）、Button の `color`・`size` の使い分け（§8）。
 7. 標準の input / textarea に長い見た目クラスを手書きしていないか？（`Input` / `Textarea` を使う）

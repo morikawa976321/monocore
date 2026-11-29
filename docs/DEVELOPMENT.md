@@ -57,12 +57,24 @@ npm run dev
 
 | コマンド | 内容 |
 | :--- | :--- |
-| `npm run build` | 型チェックと本番ビルド（`dist`） |
+| `npm run check` | 全部の検査: 型・ESLint・Vitest・pytest・DB のテスト（下記「検査の自動化」） |
+| `npm run build` | `npm run check:build`（型・ESLint・Vitest）のあと本番ビルド（`dist`）。埋め込む `VITE_*` の値も確かめる |
 | `npm run preview` | ビルドした `dist` を手元で配信して確かめる |
 | `npm test` | Vitest（単発）のあと `scraper/` の pytest（下記「Testing」） |
 | `npm run test:py` | `scraper/` の pytest だけ |
+| `npm run test:db` | ローカル Supabase に対するテスト（`*.db.test.ts`）。止まっていれば飛ばす |
 | `npm run test:watch` | Vitest（ウォッチ） |
-| `npm run lint` | ESLint |
+| `npm run lint` | ESLint（このリポジトリの規則は `scripts/eslint-plugin-monocore.mjs`） |
+
+### 検査の自動化（2026-11-30）
+
+`npm install` で git のフックの置き場所が `.githooks/` になり（`prepare` → `scripts/install-git-hooks.mjs`）、次が自動で走る。
+
+- **pre-commit**: コミットするファイルだけを ESLint にかける。
+- **pre-push**: push する各コミットを一時 worktree に取り出し、その中身で `npm run check` を走らせる（`scripts/check-pushed-commits.mjs`）。作業ツリーで走らせないのは、複数のセッションが作業ツリーを共有していて、他セッションの書きかけで落ちたり、コミットし忘れたファイルがあっても通ったりするため。push に migration が含まれると DB のテストを必須にする（ローカル Supabase が止まっていたら落とす）。
+- **本番のビルド**（Vercel の `npm run build`）: 型・ESLint・Vitest が落ちる版は本番に出ない。`--no-verify` でフックを飛ばしても、ここで止まる。`VITE_SUPABASE_URL` の取り違え・秘密鍵・Vercel に残った開発用のログイン情報も止める（`scripts/deploy-env.mjs`）。
+
+AGENTS.md と README-design.md の規則のうち機械で判定できるものは、文章ではなく lint にある。エージェントの誤りを直すときは、機械で検出できるものなら規則の文章を足さずに検査を足す。
 
 ローカル開発には Supabase の環境変数（`.env.local`）が必要です。DB 操作は下記「Database Management」を参照。
 
@@ -202,6 +214,8 @@ npx supabase db reset
 
 **`npm test` は Vitest のあとに `scraper/` の pytest も回す**（`npm run test:py` で pytest だけ）。`scraper/.venv` が無いと失敗するので、先に venv を作って `requirements-dev.txt` を入れておく。
 
+**DB の関数（RPC）は、ローカル Supabase に対するテスト（`*.db.test.ts`、`npm run test:db`）で確かめる**。置き場所は `supabase/db-tests/`。鍵は実行時に `supabase status` から読み、ローカルのスタック（127.0.0.1）にしか書かない。ローカル DB に未適用の migration があると落ちる（`npx supabase migration up`）。境界の多い計算（日の区切り・タイムゾーン）は、例を足すより `fast-check` で入力を振り、性質で確かめる（例: `supabase/db-tests/replace-schedules-for-day-as.db.test.ts`）。
+
 ### 方針（小規模個人開発）
 
 手動確認が難しい領域・壊れやすい変換ロジック・影響の大きい挙動に絞る。薄いラッパーや目視で足りる UI は過剰にテストしない。
@@ -217,7 +231,7 @@ npx supabase db reset
 - **ナビ:** デスクトップは左端の細いレールをホバーで展開。モバイルはハンバーガー（左下）
 - **詳細・編集:** ページ内のインライン編集を基本とする
 - **装飾の抑制:** 装飾アニメーションは使わない。クリック数を減らす
-- **デザイン:** Neutral + Amber（破壊操作のみ Red）。`shadow-*` 禁止。角丸は `rounded-sm` / `rounded` のみ
+- **デザイン:** Neutral + Amber（破壊操作のみ Red）。`shadow-*` 禁止。角丸は `rounded-sm` / `rounded` のみ（ESLint が検査する。README-design.md §10）
 
 ---
 
@@ -225,7 +239,7 @@ npx supabase db reset
 
 ### アイコン
 
-`lucide-react` に統一する。他パッケージからアイコンを入れない。
+`lucide-react` に統一する。他パッケージからアイコンを入れない（ESLint が止める）。
 
 ### コミットメッセージのプレフィックス
 

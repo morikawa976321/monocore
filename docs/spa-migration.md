@@ -75,7 +75,7 @@
 - **ESLint**: `typescript-eslint` + `eslint-plugin-react-hooks`(`globals`・`@eslint/js`)の flat config。`overrides` の `typescript-eslint` は直接の依存にしたので外した。
 - **確かめたこと**: `docs/decisions.md`「Next.js をやめて静的 SPA(Vite)に移した」。vitest は全部通る(`proxy.test.ts` は消え、`src/lib/router/match.test.ts` を足した)。`tsc`・ESLint は 0 件。
 - **本番への切り替え(2026-11-23)**: sol のレビューを通して main へ push、Vercel の Production に反映した。Preview の確認(配信の設定・未ログインの転送・長期キャッシュ)は通ったが、Preview でのメールのリンクによるログインと、`/schedules` の初回ロード時間の測定は、本人の指示(「検証は簡略化して。本番に deploy していい」)で省いた。全端末は一度だけ再ログインになる(セッションの保存先が Cookie から localStorage に変わったため)。
-- **Vercel の環境変数で踏んだこと**: (1) `VITE_` で始まる変数は公開の値なので、Vercel の追加画面で「Sensitive(秘密)」にできない(`visibility: config` にする)。(2) `VITE_SUPABASE_URL` は API の URL(`https://<project-ref>.supabase.co`)で、Supabase ダッシュボードの URL(`https://supabase.com/dashboard/project/<project-ref>`)ではない。取り違えてもビルドは通り、ログイン画面も出て、メールを送るときに初めて失敗する。デプロイ後に `dist/assets/index-*.js` の中の接続先を確かめる(値は `VITE_` の変数としてビルドのときに埋め込まれるので、変えたら再デプロイが要る)。
+- **Vercel の環境変数で踏んだこと**: (1) `VITE_` で始まる変数は公開の値なので、Vercel の追加画面で「Sensitive(秘密)」にできない(`visibility: config` にする)。(2) `VITE_SUPABASE_URL` は API の URL(`https://<project-ref>.supabase.co`)で、Supabase ダッシュボードの URL(`https://supabase.com/dashboard/project/<project-ref>`)ではない。取り違えてもビルドは通り、ログイン画面も出て、メールを送るときに初めて失敗する。デプロイ後に `dist/assets/index-*.js` の中の接続先を確かめる(値は `VITE_` の変数としてビルドのときに埋め込まれるので、変えたら再デプロイが要る)。 2026-11-30 から、この取り違えと秘密鍵の混入はビルドが止める(`scripts/deploy-env.mjs`)。
 - **まだのこと**: `/schedules` の初回ロード時間を `docs/decisions.md` の基準値(中央値 約 400ms)と同じ手順で測る(本番で)。Vercel の古い環境変数 `NEXT_PUBLIC_*`・`WEATHER_*` は使わなくなったので消せる。
 
 ## 期待できること / できないこと

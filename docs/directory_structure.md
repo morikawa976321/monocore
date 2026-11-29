@@ -124,15 +124,15 @@ UIを構成するパーツです。機能ごとにサブフォルダを作りま
 > **「画面（ページ）」は `app`、 「見た目（部品）」は `components`、 「データ操作（関数）」は `lib`、 「状態管理」は `hooks`**
 
 * **「どこに書くか」で迷ったら**:
-    * DBを叩く処理（`supabase.from...`）をページ（`page.tsx`）に直接書かない。必ず `lib/supabase/queries/` に関数として切り出す。
+    * DBを叩く処理（`supabase.from...`）をページ（`page.tsx`）に直接書かない。必ず `lib/supabase/queries/` に関数として切り出す（ESLint の `monocore/db-access-in-queries` が `queries/` の外の `.from()`・`.rpc()` を止める）。
     * 他のページでも使いそうなUIは最初から `components/` に置く。
 * **型安全の維持**:
-    * `any` 型の使用を避け、必ず `database.types.ts` にある自動生成型を利用する。
+    * `any` 型を使わず（ESLint が止める）、`database.types.ts` にある自動生成型を利用する。
 
 ---
 
 ## 7. コーディングスタイル（JavaScript/TypeScript）
 
 * **関数は関数宣言で統一する**
-    * エクスポートする関数・React コンポーネントは `export function name() { }` / `export async function name() { }` を使う。`export const name = () => { }` のアロー関数は使わない。
+    * エクスポートする関数・React コンポーネントは `export function name() { }` / `export async function name() { }` を使う。`export const name = () => { }` のアロー関数は使わない（ESLint の `monocore/exported-function-declarations` が止める）。
     * 理由：React / Next.js の公式ドキュメントと表記を揃えやすく、スタックトレースで名前が明確に出る。定数・設定（`metadata`、`config` など）は従来どおり `export const` でよい。コールバックや非エクスポートの短い関数ではアロー関数を使ってよい。

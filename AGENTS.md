@@ -8,9 +8,10 @@ AI coding agents: follow this file for build commands, architecture, code style,
 
 ## Build & Test
 
-- Install: `npm install`
+- Install: `npm install` (also points git at the hooks in `.githooks/`; see "Checks")
 - Dev: `npm run dev`
-- Test: `npm test` (Vitest, then `scraper/` pytest via `scripts/run-pytest.mjs`)
+- **Check everything: `npm run check`** (tsc, ESLint, Vitest, `scraper/` pytest, DB tests). It must pass before a sol review.
+- Test: `npm test` (Vitest, then `scraper/` pytest via `scripts/run-pytest.mjs`); `npm run test:db` (`*.db.test.ts` against the local Supabase; start it with `npx supabase start`)
 - DB migrations (local): `npx supabase migration up`
 - DB migrations (remote): `npx supabase db push --remote --yes` (CLI v3: a bare `db push` targets the local stack, not production)
 - Migration list: `npx supabase migration list --remote` (bare = local stack)
@@ -20,14 +21,26 @@ Reference: `docs/DEVELOPMENT.md` (Database Management, Testing)
 
 ---
 
+## Checks (enforced by machine, so not repeated as prose here)
+
+- **ESLint** (`scripts/eslint-plugin-monocore.mjs`, wired in `eslint.config.mjs`): the Tailwind rules of `README-design.md` (no arbitrary values, no shadows, radius, colors, text sizes, z-index scale, no decorative animation, `dark:` pairs), DB access only in `src/lib/supabase/queries/`, no hand-written `<button>` / `<input>` / `<textarea>` outside `src/components/ui/`, exported functions as `function` declarations, icons only from `lucide-react`, no `any`.
+- **git hooks** (`.githooks/`, enabled by `npm install`): pre-commit lints the files being committed; pre-push runs `npm run check` on the pushed commits themselves (checked out in a temporary worktree, so other sessions' uncommitted work does not leak in) and requires the DB tests when the push contains a migration.
+- **`npm run build`** (Vercel) runs tsc, ESLint and Vitest first, and rejects wrong `VITE_*` values (`scripts/deploy-env.mjs`).
+
+When a check fails, fix the cause. Do not bypass it (`--no-verify`, `eslint-disable`, a comment explaining why this case is special). If the rule itself is wrong, change it in `scripts/eslint-plugin-monocore.mjs` together with its test, and say so in the commit message.
+
+**When you correct a mistake that a machine could detect, add a check (lint rule, test, build assertion) instead of a sentence in this file.**
+
+---
+
 ## Architecture
 
 - **Stack:** static SPA — React + Vite (no Next.js, no server). The server only returns static files (`vercel.json`: SPA rewrite to `index.html`). Details: `docs/spa-migration.md`.
 - **Routing / pages:** `src/app/**/page.tsx` (default export per page). **URL ↔ page table is `src/router.tsx`** (own router on the History API: `src/lib/router/`; `Link` / `usePathname` / `useParams` / `navigate`). A new page = the file + one line in `src/router.tsx`. `src/app/layout.tsx` is the shared frame (no `<html>`/`<body>`: those are in `index.html`).
 - **UI components:** `src/components/` — `layout/` (Sidebar, Header), `ui/` (Button, …), `[feature]/` (e.g. DaySection).
-- **Data / infra:** `src/lib/` — `lib/supabase/client.ts` (one `supabase-js` browser client, PKCE, session in localStorage); **all DB access in `lib/supabase/queries/`** (e.g. `schedules.ts`, `inboxes.ts`). Do not put `supabase.from(...)` in `page.tsx`. Env vars are `VITE_*` (`import.meta.env`).
+- **Data / infra:** `src/lib/` — `lib/supabase/client.ts` (one `supabase-js` browser client, PKCE, session in localStorage); **all DB access in `lib/supabase/queries/`** (e.g. `schedules.ts`, `inboxes.ts`). Env vars are `VITE_*` (`import.meta.env`).
 - **State / logic:** `src/hooks/` — e.g. `useSchedules` for fetch + loading + persistence orchestration.
-- **Types:** `src/types/` — use generated `database.types.ts`; avoid `any`.
+- **Types:** `src/types/` — use generated `database.types.ts`.
 - **Auth gate:** there is no server-side gate. `src/components/auth/AuthGate.tsx` sends a logged-out browser to `/login` for every page (`/auth/callback` is excluded: it must finish the code exchange). The HTML holds no data and data is fetched from the browser under RLS, so a logged-out visitor can read nothing. A page that shows data kept in the browser (e.g. `/reports/[slug]` shows the cached report body from localStorage) must check `getSession()` itself before showing it. Reason and history: `docs/decisions.md`.
 - **Backend / DB:** `supabase/migrations/`, `supabase/config.toml`, `supabase/seed.sql`.
 
@@ -57,10 +70,8 @@ Reference: `docs/DEVELOPMENT.md` (Technology Stack, Development Philosophy)
 
 ## Code Style & Conventions
 
-- **Exports:** Use `export function name() { }` / `export async function name() { }` for exported functions and React components. Do not use `export const name = () => { }` for those. Callbacks and short internal functions may use arrow functions. Constants (e.g. `metadata`, `config`) stay `export const`.
 - **Tests:** Colocate with source: `filename.test.ts` or `filename.test.tsx` next to the implementation.
 - **Test scope (small solo app):** Prioritize tests only for flows that are hard/time-consuming to verify manually, high-risk logic, and business-critical behavior. Avoid over-testing thin wrappers (e.g. PostgREST query chain stubs) or easily verifiable UI details.
-- **Icons:** Use `lucide-react` only. Do not import icons from other packages.
 - **Commits:** Use prefixes — `feat:`, `fix:`, `refactor:`, `docs:`, `chore:` (e.g. `feat: add search to inventory list`).
 
 Reference: `docs/DEVELOPMENT.md` (development rules), `docs/directory_structure.md` (coding style)
@@ -71,12 +82,7 @@ Reference: `docs/DEVELOPMENT.md` (development rules), `docs/directory_structure.
 
 **Source of truth:** `README-design.md` (palette, typography, spacing, radius, Button/Input/Textarea rules, z-index, checklist).
 
-Do not duplicate those rules here. Quick pointers for agents:
-
-- Neutral + Amber (+ Red only for destructive/fatal); always `dark:` where applicable.
-- No `shadow-*`; no arbitrary Tailwind `[…]` values; radius only `rounded-sm` / `rounded` (or `rounded-full` for circles).
-- Use `src/components/ui/Button.tsx`, `Input.tsx`, and `Textarea.tsx` for standard controls (`color`/`size`/`variant` props; layout-only `className`).
-- Before submitting UI: run the self-check list in `README-design.md` §10.
+Most of its rules are checked by ESLint (see "Checks"). Read it for what is not checked: no extreme white/black on large surfaces (§2-2), the spacing scale (§5), and which Button `color` / `size` to use (§8).
 
 ---
 
@@ -84,8 +90,7 @@ Do not duplicate those rules here. Quick pointers for agents:
 
 - **Check `git log` before starting work.** The owner sometimes commits directly to this repo from Cursor while a Claude Code session is running (2026-07-17: 6 unrelated commits in two hours). Migrations and skills that assume an older schema break silently otherwise.
 - **Work directly on local `main` and push it to `origin` without asking** (owner, 2026-10-23: 「以後はローカルのmainで直接作業してそのままリモートにpushしていい」). No feature branch or PR is needed. Still commit by path (`git add <path>` → `git commit -- <path>`), since other sessions share the index.
-- **Every change gets a sol review before it is pushed** (owner, 2026-10-23: 「どの修正もsolレビューを受けてからPush」). Commit locally, run the Codex `review` role (`codex-role.cmd review`, see the delegate skill) on those commits, verify and fix the findings, then push. This includes migrations: apply them to the remote (`supabase db push --remote --yes`) only after the review, too.
-- Do **not** put DB calls in `page.tsx`; use `lib/supabase/queries/` only.
+- **Every change gets a sol review before it is pushed** (owner, 2026-10-23: 「どの修正もsolレビューを受けてからPush」). Commit locally, make sure `npm run check` passes, run the Codex `review` role (`codex-role.cmd review`, see the delegate skill) on those commits, verify and fix the findings, then push. This includes migrations: apply them to the remote (`supabase db push --remote --yes`) only after the review, too.
 - Do **not** rename existing classes/methods/files without explicit approval.
 - Do **not** guess business logic — ask when unclear.
 - Use exact file paths when referring to code. Prefer implementing over long summaries or READMEs.
