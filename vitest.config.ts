@@ -12,6 +12,7 @@ export default defineConfig({
         globals: true,
         environment: 'node',
         // .claude/worktrees/ に置かれる別セッションの作業コピーまで拾うと、同じテストが古い版で重ねて走る。
-        exclude: [...configDefaults.exclude, '.claude/**'],
+        // *.db.test.ts はローカル Supabase が要るので npm run test:db(vitest.db.config.ts)で別に回す。
+        exclude: [...configDefaults.exclude, '.claude/**', '**/*.db.test.ts'],
     },
 })

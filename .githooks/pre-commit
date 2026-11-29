@@ -1,0 +1,5 @@
+#!/bin/sh
+# コミットするファイルだけを lint する(作業ツリー全体ではないので、他セッションの書きかけを巻き込まない)。
+# 型・テストを含む全体の検査は pre-push で、push するコミットの中身に対して走る(scripts/check-pushed-commits.mjs)。
+git diff --cached --name-only -z --diff-filter=ACMR -- '*.ts' '*.tsx' '*.mts' '*.mjs' '*.js' \
+  | xargs -0 -r npx eslint --no-warn-ignored --
