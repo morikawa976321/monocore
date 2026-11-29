@@ -67,18 +67,28 @@ ruleTester.run('tailwind-tokens', plugin.rules['tailwind-tokens'], {
         'const classify = (x) => x === "shadow cabinet"',
         'const buttonClass = 1; const t = <div title="shadow box" />',
         'const q = sql`select shadow from t`',
+        // クラスの形の語が過半でない文字列は見ない(英文のメッセージ、SQL のコメントのハイフン)
+        "const message = 'shadow-root not found'",
+        'const q = sql`select shadow from events -- fetch latest`',
+        // 条件・比較の文字列はクラスにならない
+        "const classes = label === 'shadow cabinet' ? 'flex' : 'block'",
+        '<div className={label === "shadow cabinet" ? "flex" : "block"} />',
     ],
     invalid: [
         { code: "const base = 'inline-flex rounded-lg text-sm'", errors: 1 },
         { code: '<div className="shadow" />', errors: 1 },
         { code: '<div className={`flex ${x} w-[3px]`} />', errors: 1 },
         { code: "<div className={cn('flex', open && 'shadow-md')} />", errors: 1 },
-        // 表に無い 1 語(invert)が混ざっても、ハイフンのある語があれば並び全体を見る(sol の再レビューの指摘)
-        { code: "const styles = 'invert shadow-md text-xs/6 bg-neutral-200'", errors: 2 },
-        // 名前が class で終わる変数・プロパティの中は、並びの形を問わず見る
+        // 表に無い 1 語が混ざっても、クラスの形の語が過半なら並び全体を見る(sol の再レビューの指摘)
+        { code: "const styles = 'foo shadow-md text-xs/6 bg-neutral-200'", errors: 2 },
+        // 名前が class で終わる入れ物に流れる値は、並びの形を問わず見る
         { code: "const classes = 'foo shadow'", errors: 1 },
         { code: "const colorClassNames = { primary: open ? 'foo shadow' : '' }", errors: 1 },
         { code: "el.className = 'foo shadow'", errors: 1 },
+        { code: "el['className'] = 'custom_widget shadow'", errors: 1 },
+        { code: "const props = { ['className']: 'custom_widget shadow' }", errors: 1 },
+        { code: "const { className = 'foo shadow' } = props", errors: 1 },
+        { code: "<div className={['block', open && 'foo shadow'].filter(Boolean).join(' ')} />", errors: 1 },
         // タグ付きテンプレートも見る(sol の再レビューの指摘)
         { code: '<div className={String.raw`shadow-md text-xs/6`} />', errors: 2 },
     ],

@@ -163,47 +163,94 @@ const SINGLE_WORD_UTILITIES = new Set([
 const CLASS_TOKEN_CHARS = /^[a-z0-9:/.%!@*-]*$/;
 
 /**
- * クラスの文脈(className 属性・名前が class で終わる変数とプロパティ)の外の文字列は、クラスの並びらしいときだけ見る。
- * 表示の文言(例 "shadow cabinet"、日本語の文)・列名(start_at)・'Asia/Tokyo' を誤って止めないため。
- * クラスの並びらしい = 全部の語がクラスに使える文字だけでできていて、
- * ハイフン・バリアント・任意値のある語を1つ以上含むか、全部の語が SINGLE_WORD_UTILITIES にある。
- * 表に無い 1 語(invert など)が混ざっても、ハイフンのある語があれば並び全体を見る。
+ * クラスの文脈(inClassContext)の外の文字列は、クラスの並びらしいときだけ見る。
+ * 表示の文言(例 "shadow cabinet"、'shadow-root not found'、日本語の文)・SQL・列名(start_at)・'Asia/Tokyo' を
+ * 誤って止めないため。クラスの並びらしい = 全部の語がクラスに使える文字だけでできていて、
+ * クラスの形の語(ハイフン・バリアント・任意値のある語、SINGLE_WORD_UTILITIES の語)が過半を占める。
+ * 表に無い 1 語が少し混ざっても並び全体を見る(例 'foo shadow-md text-xs/6')。
  */
 export function looksLikeClassList(text) {
     const tokens = text.split(/\s+/).filter(Boolean);
     if (tokens.length === 0) return false;
-    let hasClassShape = false;
-    let allSingleWords = true;
+    let unknown = 0;
     for (const token of tokens) {
         if (!/^[\x21-\x7e]+$/.test(token)) return false;
         if (!CLASS_TOKEN_CHARS.test(token.replace(/\[[^\]]*\]|\([^)]*\)/g, ''))) return false;
         const { variants, utility } = splitVariants(token);
-        if (variants.length > 0 || /[-[(]/.test(utility)) hasClassShape = true;
-        else if (!SINGLE_WORD_UTILITIES.has(utility)) allSingleWords = false;
+        if (variants.length === 0 && !/[-[(]/.test(utility) && !SINGLE_WORD_UTILITIES.has(utility)) unknown += 1;
     }
-    return hasClassShape || allSingleWords;
+    return unknown * 2 < tokens.length;
 }
 
-// 名前がこれに当たる変数・プロパティに入れる文字列はクラスとして必ず見る(例 colorClassNames、buttonClass、classes)。
+// 名前がこれに当たる変数・プロパティ・代入先に入れる値は、クラスとして必ず見る
+// (例 colorClassNames、TOC_INDENT_CLASS、classes、el.className、el['className'])。
 const CLASS_HOLDER_NAME = /class(name)?(e?s)?$/i;
 
-function holderName(node) {
+function holderName(node, computed = false) {
+    if (node.type === 'Literal') return typeof node.value === 'string' ? node.value : '';
+    if (computed) return '';
     if (node.type === 'Identifier') return node.name;
-    if (node.type === 'Literal' && typeof node.value === 'string') return node.value;
-    if (node.type === 'MemberExpression' && !node.computed && node.property.type === 'Identifier') return node.property.name;
+    if (node.type === 'MemberExpression') return holderName(node.property, node.computed);
     return '';
 }
 
-// 内側から外へたどる。JSX の属性は、その中の文字列の扱いを決める(title="…" の中は外の変数名で見ない)。
+// [...].filter(Boolean).join(' ') のように、クラスの並びをそのまま次へ渡すメソッド。
+const PASS_THROUGH_METHODS = new Set(['join', 'filter', 'concat', 'trim']);
+
+// child の値が parent の値になる位置か(クラスの並びを組み立てる形だけ)。条件・比較・関数の引数は流れない
+// (例 label === 'shadow cabinet' ? 'flex' : 'block' の 'shadow cabinet' はクラスにならない)。
+function flowsInto(child, parent) {
+    switch (parent.type) {
+        case 'ConditionalExpression':
+        case 'IfStatement':
+            return child !== parent.test;
+        case 'LogicalExpression':
+            return parent.operator !== '&&' || child === parent.right;
+        case 'BinaryExpression':
+            return parent.operator === '+';
+        case 'TaggedTemplateExpression':
+            return child === parent.quasi;
+        case 'MemberExpression':
+            return child === parent.object && !parent.computed && PASS_THROUGH_METHODS.has(parent.property.name);
+        case 'CallExpression':
+            return child === parent.callee;
+        case 'ArrowFunctionExpression':
+        case 'FunctionExpression':
+            return child === parent.body;
+        case 'AssignmentPattern':
+            return child === parent.right;
+        case 'TemplateLiteral':
+        case 'ArrayExpression':
+        case 'ObjectExpression':
+        case 'Property':
+        case 'SpreadElement':
+        case 'JSXExpressionContainer':
+        case 'ChainExpression':
+        case 'ReturnStatement':
+        case 'BlockStatement':
+        case 'TSAsExpression':
+        case 'TSSatisfiesExpression':
+        case 'TSNonNullExpression':
+            return true;
+        default:
+            return false;
+    }
+}
+
+// 文字列から外へ、値の流れ(flowsInto)をたどる。className 属性か、名前が class で終わる入れ物に着けばクラス。
+// JSX の属性は、その中の文字列の扱いを決める(title="…" の中は外の変数名で見ない)。
 function inClassContext(context, node) {
-    for (const ancestor of context.sourceCode.getAncestors(node).reverse()) {
-        if (ancestor.type === 'JSXAttribute') return ['className', 'class'].includes(ancestor.name.name);
-        const name =
-            ancestor.type === 'VariableDeclarator' ? holderName(ancestor.id)
-            : ancestor.type === 'Property' && !ancestor.computed ? holderName(ancestor.key)
-            : ancestor.type === 'AssignmentExpression' ? holderName(ancestor.left)
+    let child = node;
+    for (const parent of context.sourceCode.getAncestors(node).reverse()) {
+        if (parent.type === 'JSXAttribute') return ['className', 'class'].includes(parent.name.name);
+        const holder =
+            parent.type === 'VariableDeclarator' && child === parent.init ? holderName(parent.id)
+            : parent.type === 'Property' && child === parent.value ? holderName(parent.key, parent.computed)
+            : parent.type === 'AssignmentExpression' && child === parent.right ? holderName(parent.left)
             : '';
-        if (CLASS_HOLDER_NAME.test(name)) return true;
+        if (CLASS_HOLDER_NAME.test(holder)) return true;
+        if (!flowsInto(child, parent)) return false;
+        child = parent;
     }
     return false;
 }
