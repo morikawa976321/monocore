@@ -1,3 +1,3 @@
 #!/bin/sh
-# push する各コミットを、そのコミットの中身で検査する(npm run check)。理由は scripts/check-pushed-commits.mjs。
+# push する先端のコミットを、その中身で検査する(npm run check)。理由は scripts/check-pushed-commits.mjs。
 exec node "$(git rev-parse --show-toplevel)/scripts/check-pushed-commits.mjs"

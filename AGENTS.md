@@ -24,7 +24,7 @@ Reference: `docs/DEVELOPMENT.md` (Database Management, Testing)
 ## Checks (enforced by machine, so not repeated as prose here)
 
 - **ESLint** (`scripts/eslint-plugin-monocore.mjs`, wired in `eslint.config.mjs`): the Tailwind rules of `README-design.md` (no arbitrary values, no shadows, radius, colors, text sizes, z-index scale, no decorative animation, `dark:` pairs), DB access only in `src/lib/supabase/queries/`, no hand-written `<button>` / `<input>` / `<textarea>` outside `src/components/ui/`, exported functions as `function` declarations, icons only from `lucide-react`, no `any`.
-- **git hooks** (`.githooks/`, enabled by `npm install`): pre-commit lints the files being committed; pre-push runs `npm run check` on the pushed commits themselves (checked out in a temporary worktree, so other sessions' uncommitted work does not leak in) and requires the DB tests when the push contains a migration.
+- **git hooks** (`.githooks/`, enabled by `npm install`): pre-commit lints the staged content of the files being committed; pre-push runs `npm run check` on the tip commit being pushed (checked out in a temporary worktree, so other sessions' uncommitted work does not leak in) and requires the DB tests when the push contains a migration.
 - **`npm run build`** (Vercel) runs tsc, ESLint and Vitest first, and rejects wrong `VITE_*` values (`scripts/deploy-env.mjs`).
 
 When a check fails, fix the cause. Do not bypass it (`--no-verify`, `eslint-disable`, a comment explaining why this case is special). If the rule itself is wrong, change it in `scripts/eslint-plugin-monocore.mjs` together with its test, and say so in the commit message.

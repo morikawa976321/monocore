@@ -18,7 +18,7 @@ describe('findTailwindViolations', () => {
         'shadow', 'shadow-sm', 'hover:shadow-lg', 'drop-shadow-md',
         'rounded-md', 'rounded-t-lg', 'rounded-none',
         'bg-white', 'text-black', 'dark:text-slate-400', 'ring-blue-500/50', 'border-x-green-300',
-        'text-xs', 'text-2xl', 'z-60', 'z-15', 'animate-pulse',
+        'text-xs', 'text-2xl', 'text-xs/6', 'text-xl/7', 'z-60', 'z-15', 'animate-pulse',
     ])('%s を止める', (token) => {
         expect(count(token)).toBe(1);
     });
@@ -41,6 +41,11 @@ describe('findMissingDarkPairs', () => {
         expect(findMissingDarkPairs('accent-amber-500')).toHaveLength(1);
     });
 
+    it('dark: の側の transparent・current・inherit も対として数える', () => {
+        expect(findMissingDarkPairs('bg-neutral-200 dark:bg-transparent text-neutral-900 dark:text-current')).toEqual([]);
+        expect(findMissingDarkPairs('dark:text-sm text-neutral-900')).toHaveLength(1);
+    });
+
     it('両モードで同じと決めた色は対にしなくてよい', () => {
         expect(findMissingDarkPairs('text-neutral-500')).toEqual([]);
         expect(findMissingDarkPairs('fixed inset-0 bg-neutral-950 opacity-50 dark:opacity-75')).toEqual([]);
@@ -50,6 +55,29 @@ describe('findMissingDarkPairs', () => {
 
 const ruleTester = new RuleTester({
     languageOptions: { parser: tseslint.parser, parserOptions: { ecmaFeatures: { jsx: true } } },
+});
+
+// className の外は、全部の語がクラスらしい文字列だけを見る。className の中は必ず見る。
+ruleTester.run('tailwind-tokens', plugin.rules['tailwind-tokens'], {
+    valid: [
+        'const label = "shadow cabinet"',
+        'const message = "保存に失敗しました"',
+        '<th scope="col" />',
+    ],
+    invalid: [
+        { code: "const base = 'inline-flex rounded-lg text-sm'", errors: 1 },
+        { code: '<div className="shadow" />', errors: 1 },
+        { code: '<div className={`flex ${x} w-[3px]`} />', errors: 1 },
+        { code: "<div className={cn('flex', open && 'shadow-md')} />", errors: 1 },
+    ],
+});
+
+ruleTester.run('tailwind-dark-pairs', plugin.rules['tailwind-dark-pairs'], {
+    valid: [
+        '<div className={`bg-neutral-200 ${parts.join(" ")} dark:bg-neutral-800`} />',
+        "<div className={open ? 'bg-neutral-300 dark:bg-neutral-700' : ''} />",
+    ],
+    invalid: [{ code: '<div className={`bg-neutral-200 ${x}`} />', errors: 1 }],
 });
 
 ruleTester.run('db-access-in-queries', plugin.rules['db-access-in-queries'], {

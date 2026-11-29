@@ -23,8 +23,8 @@ const COLOR_UTILITY =
     /^(bg|text|border(?:-[xytrblse])?|ring(?:-offset)?|outline|decoration|divide|placeholder|accent|caret|fill|stroke|from|via|to|inset-ring)-([a-z]+)(?:-\d+)?(?:\/\d+)?$/;
 // README-design §9 の固定スケール。
 const ALLOWED_Z = new Set(['0', '10', '20', '30', '40', '50', 'auto']);
-// README-design §4: text-sm・text-base・text-lg だけ。
-const BANNED_TEXT_SIZE = /^text-(xs|xl|[2-9]xl)$/;
+// README-design §4: text-sm・text-base・text-lg だけ。text-xs/6 のように行の高さを添えた形も同じ。
+const BANNED_TEXT_SIZE = /^text-(xs|xl|[2-9]xl)(\/\S+)?$/;
 // README-design §2-3: 影は一切使わない(box-shadow・drop-shadow・inset-shadow・text-shadow)。
 const SHADOW = /^(drop-|inset-|text-)?shadow(-|$)/;
 // README-design §6: rounded・rounded-sm だけ。rounded-full は円(縦横が同じ大きさ)のときだけ。
@@ -107,11 +107,14 @@ export function findTailwindViolations(text) {
     return problems;
 }
 
+// dark: の側でだけ色として数える値(例 bg-neutral-200 dark:bg-transparent は両モードを指定している)。
+const DARK_SIDE_VALUES = new Set(['transparent', 'current', 'inherit']);
+
 // 色の種類(bg・text・border…)。dark: の対を探すときの単位。
-function colorKind(utility) {
+function colorKind(utility, { darkSide }) {
     const color = COLOR_UTILITY.exec(utility);
-    if (!color || !ALLOWED_HUES.has(color[2])) return null;
-    return color[1];
+    if (!color) return null;
+    return ALLOWED_HUES.has(color[2]) || (darkSide && DARK_SIDE_VALUES.has(color[2])) ? color[1] : null;
 }
 
 /**
@@ -130,14 +133,14 @@ export function findMissingDarkPairs(text) {
     const tokens = text.split(/\s+/).filter(Boolean).map((token) => ({ token, ...splitVariants(token) }));
     const darkKeys = new Set();
     for (const { variants, utility } of tokens) {
-        const kind = colorKind(utility);
+        const kind = colorKind(utility, { darkSide: true });
         if (kind && variants.includes('dark')) {
             darkKeys.add(`${variants.filter((v) => v !== 'dark').sort().join(':')}|${kind}`);
         }
     }
     const problems = [];
     for (const { token, variants, utility } of tokens) {
-        const kind = colorKind(utility);
+        const kind = colorKind(utility, { darkSide: false });
         if (!kind || variants.includes('dark') || isSameInBothModes(utility, tokens)) continue;
         if (!darkKeys.has(`${[...variants].sort().join(':')}|${kind}`)) {
             problems.push(`${token}: 対応する dark: の色が同じ文字列に無い(README-design §10-5)`);
@@ -146,8 +149,36 @@ export function findMissingDarkPairs(text) {
     return problems;
 }
 
+// ハイフンも ':' も無いのに 1 語でクラスになる Tailwind のユーティリティ。
+const SINGLE_WORD_UTILITIES = new Set([
+    'flex', 'grid', 'block', 'inline', 'hidden', 'contents', 'table', 'relative', 'absolute', 'fixed', 'sticky',
+    'static', 'rounded', 'border', 'shadow', 'underline', 'overline', 'truncate', 'italic', 'uppercase', 'lowercase',
+    'capitalize', 'grow', 'shrink', 'group', 'peer', 'container', 'isolate', 'invisible', 'visible', 'collapse',
+    'outline', 'ring', 'transform', 'transition', 'filter', 'blur', 'antialiased', 'ordinal', 'resize', 'grayscale',
+]);
+
+/**
+ * className の外の文字列(Button.tsx の colorClassNames のような定数)は、全部の語がクラスらしいときだけ
+ * クラスの並びとして扱う。表示の文言(例 "shadow cabinet"、日本語の文)を誤って止めないため。
+ */
+export function looksLikeClassList(text) {
+    const tokens = text.split(/\s+/).filter(Boolean);
+    return tokens.length > 0 && tokens.every((token) => {
+        if (!/^[\x21-\x7e]+$/.test(token)) return false;
+        const { variants, utility } = splitVariants(token);
+        return variants.length > 0 || /[-[(]/.test(utility) || SINGLE_WORD_UTILITIES.has(utility);
+    });
+}
+
+function inClassNameAttribute(context, node) {
+    return context.sourceCode.getAncestors(node).some(
+        (ancestor) => ancestor.type === 'JSXAttribute' && ['className', 'class'].includes(ancestor.name.name)
+    );
+}
+
 function eachString(context, check) {
     const report = (node, text) => {
+        if (!inClassNameAttribute(context, node) && !looksLikeClassList(text)) return;
         for (const message of check(text)) context.report({ node, message });
     };
     return {
@@ -158,8 +189,11 @@ function eachString(context, check) {
                 || parent.type === 'ExportNamedDeclaration' || parent.type === 'ImportExpression')) return;
             report(node, node.value);
         },
-        TemplateElement(node) {
-            report(node, node.value.cooked ?? node.value.raw);
+        // `bg-neutral-200 ${x} dark:bg-neutral-800` は 1 つのクラスの並びなので、断片をつないで見る
+        // (断片ごとに見ると dark: の対が別の断片にあって誤って止める)。
+        TemplateLiteral(node) {
+            if (node.parent?.type === 'TaggedTemplateExpression') return;
+            report(node, node.quasis.map((quasi) => quasi.value.cooked ?? quasi.value.raw).join(' '));
         },
     };
 }

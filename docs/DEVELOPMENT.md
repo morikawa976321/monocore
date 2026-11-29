@@ -70,8 +70,8 @@ npm run dev
 
 `npm install` で git のフックの置き場所が `.githooks/` になり（`prepare` → `scripts/install-git-hooks.mjs`）、次が自動で走る。
 
-- **pre-commit**: コミットするファイルだけを ESLint にかける。
-- **pre-push**: push する各コミットを一時 worktree に取り出し、その中身で `npm run check` を走らせる（`scripts/check-pushed-commits.mjs`）。作業ツリーで走らせないのは、複数のセッションが作業ツリーを共有していて、他セッションの書きかけで落ちたり、コミットし忘れたファイルがあっても通ったりするため。push に migration が含まれると DB のテストを必須にする（ローカル Supabase が止まっていたら落とす）。
+- **pre-commit**: コミットする内容(インデックスにある版)だけを ESLint にかける(`scripts/lint-staged.mjs`)。
+- **pre-push**: push する先端のコミットを一時 worktree に取り出し、その中身で `npm run check` を走らせる（`scripts/check-pushed-commits.mjs`）。作業ツリーで走らせないのは、複数のセッションが作業ツリーを共有していて、他セッションの書きかけで落ちたり、コミットし忘れたファイルがあっても通ったりするため。push に migration が含まれると DB のテストを必須にする（ローカル Supabase が止まっていたら落とす）。
 - **本番のビルド**（Vercel の `npm run build`）: 型・ESLint・Vitest が落ちる版は本番に出ない。`--no-verify` でフックを飛ばしても、ここで止まる。`VITE_SUPABASE_URL` の取り違え・秘密鍵・Vercel に残った開発用のログイン情報も止める（`scripts/deploy-env.mjs`）。
 
 AGENTS.md と README-design.md の規則のうち機械で判定できるものは、文章ではなく lint にある。エージェントの誤りを直すときは、機械で検出できるものなら規則の文章を足さずに検査を足す。
