@@ -1,0 +1,4 @@
+# シェルスクリプトと git のフックは LF のまま置く。core.autocrlf=true の Windows でチェックアウト時に CRLF に
+# 変わると、sh が行末の  を読めずにフックが動かなくなる。
+.githooks/* text eol=lf
+*.sh text eol=lf
