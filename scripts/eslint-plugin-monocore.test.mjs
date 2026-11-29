@@ -57,18 +57,30 @@ const ruleTester = new RuleTester({
     languageOptions: { parser: tseslint.parser, parserOptions: { ecmaFeatures: { jsx: true } } },
 });
 
-// className の外は、全部の語がクラスらしい文字列だけを見る。className の中は必ず見る。
+// className 属性と、名前が class で終わる変数・プロパティの中は必ず見る。その外はクラスの並びらしい文字列だけを見る。
 ruleTester.run('tailwind-tokens', plugin.rules['tailwind-tokens'], {
     valid: [
         'const label = "shadow cabinet"',
         'const message = "保存に失敗しました"',
         '<th scope="col" />',
+        "const columns = 'id, start_at, shadow'",
+        'const classify = (x) => x === "shadow cabinet"',
+        'const buttonClass = 1; const t = <div title="shadow box" />',
+        'const q = sql`select shadow from t`',
     ],
     invalid: [
         { code: "const base = 'inline-flex rounded-lg text-sm'", errors: 1 },
         { code: '<div className="shadow" />', errors: 1 },
         { code: '<div className={`flex ${x} w-[3px]`} />', errors: 1 },
         { code: "<div className={cn('flex', open && 'shadow-md')} />", errors: 1 },
+        // 表に無い 1 語(invert)が混ざっても、ハイフンのある語があれば並び全体を見る(sol の再レビューの指摘)
+        { code: "const styles = 'invert shadow-md text-xs/6 bg-neutral-200'", errors: 2 },
+        // 名前が class で終わる変数・プロパティの中は、並びの形を問わず見る
+        { code: "const classes = 'foo shadow'", errors: 1 },
+        { code: "const colorClassNames = { primary: open ? 'foo shadow' : '' }", errors: 1 },
+        { code: "el.className = 'foo shadow'", errors: 1 },
+        // タグ付きテンプレートも見る(sol の再レビューの指摘)
+        { code: '<div className={String.raw`shadow-md text-xs/6`} />', errors: 2 },
     ],
 });
 
@@ -77,7 +89,11 @@ ruleTester.run('tailwind-dark-pairs', plugin.rules['tailwind-dark-pairs'], {
         '<div className={`bg-neutral-200 ${parts.join(" ")} dark:bg-neutral-800`} />',
         "<div className={open ? 'bg-neutral-300 dark:bg-neutral-700' : ''} />",
     ],
-    invalid: [{ code: '<div className={`bg-neutral-200 ${x}`} />', errors: 1 }],
+    invalid: [
+        { code: '<div className={`bg-neutral-200 ${x}`} />', errors: 1 },
+        { code: "const classes = 'invert shadow-md text-xs/6 bg-neutral-200'", errors: 1 },
+        { code: '<div className={String.raw`bg-neutral-200`} />', errors: 1 },
+    ],
 });
 
 ruleTester.run('db-access-in-queries', plugin.rules['db-access-in-queries'], {

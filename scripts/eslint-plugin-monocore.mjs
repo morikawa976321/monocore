@@ -149,36 +149,68 @@ export function findMissingDarkPairs(text) {
     return problems;
 }
 
-// ハイフンも ':' も無いのに 1 語でクラスになる Tailwind のユーティリティ。
+// ハイフンも ':' も無いのに 1 語でクラスになる Tailwind のユーティリティ。1 語だけの並び(例 'flex shadow')を
+// クラスと見るのに使う。ハイフンのある語を含む並びはこの表に頼らない(looksLikeClassList)。
 const SINGLE_WORD_UTILITIES = new Set([
     'flex', 'grid', 'block', 'inline', 'hidden', 'contents', 'table', 'relative', 'absolute', 'fixed', 'sticky',
     'static', 'rounded', 'border', 'shadow', 'underline', 'overline', 'truncate', 'italic', 'uppercase', 'lowercase',
     'capitalize', 'grow', 'shrink', 'group', 'peer', 'container', 'isolate', 'invisible', 'visible', 'collapse',
     'outline', 'ring', 'transform', 'transition', 'filter', 'blur', 'antialiased', 'ordinal', 'resize', 'grayscale',
+    'invert', 'sepia', 'prose',
 ]);
 
+// 任意値([...] と (...))の外でクラスの語に現れる文字。大文字・カンマ・アンダースコア・引用符は現れない。
+const CLASS_TOKEN_CHARS = /^[a-z0-9:/.%!@*-]*$/;
+
 /**
- * className の外の文字列(Button.tsx の colorClassNames のような定数)は、全部の語がクラスらしいときだけ
- * クラスの並びとして扱う。表示の文言(例 "shadow cabinet"、日本語の文)を誤って止めないため。
+ * クラスの文脈(className 属性・名前が class で終わる変数とプロパティ)の外の文字列は、クラスの並びらしいときだけ見る。
+ * 表示の文言(例 "shadow cabinet"、日本語の文)・列名(start_at)・'Asia/Tokyo' を誤って止めないため。
+ * クラスの並びらしい = 全部の語がクラスに使える文字だけでできていて、
+ * ハイフン・バリアント・任意値のある語を1つ以上含むか、全部の語が SINGLE_WORD_UTILITIES にある。
+ * 表に無い 1 語(invert など)が混ざっても、ハイフンのある語があれば並び全体を見る。
  */
 export function looksLikeClassList(text) {
     const tokens = text.split(/\s+/).filter(Boolean);
-    return tokens.length > 0 && tokens.every((token) => {
+    if (tokens.length === 0) return false;
+    let hasClassShape = false;
+    let allSingleWords = true;
+    for (const token of tokens) {
         if (!/^[\x21-\x7e]+$/.test(token)) return false;
+        if (!CLASS_TOKEN_CHARS.test(token.replace(/\[[^\]]*\]|\([^)]*\)/g, ''))) return false;
         const { variants, utility } = splitVariants(token);
-        return variants.length > 0 || /[-[(]/.test(utility) || SINGLE_WORD_UTILITIES.has(utility);
-    });
+        if (variants.length > 0 || /[-[(]/.test(utility)) hasClassShape = true;
+        else if (!SINGLE_WORD_UTILITIES.has(utility)) allSingleWords = false;
+    }
+    return hasClassShape || allSingleWords;
 }
 
-function inClassNameAttribute(context, node) {
-    return context.sourceCode.getAncestors(node).some(
-        (ancestor) => ancestor.type === 'JSXAttribute' && ['className', 'class'].includes(ancestor.name.name)
-    );
+// 名前がこれに当たる変数・プロパティに入れる文字列はクラスとして必ず見る(例 colorClassNames、buttonClass、classes)。
+const CLASS_HOLDER_NAME = /class(name)?(e?s)?$/i;
+
+function holderName(node) {
+    if (node.type === 'Identifier') return node.name;
+    if (node.type === 'Literal' && typeof node.value === 'string') return node.value;
+    if (node.type === 'MemberExpression' && !node.computed && node.property.type === 'Identifier') return node.property.name;
+    return '';
+}
+
+// 内側から外へたどる。JSX の属性は、その中の文字列の扱いを決める(title="…" の中は外の変数名で見ない)。
+function inClassContext(context, node) {
+    for (const ancestor of context.sourceCode.getAncestors(node).reverse()) {
+        if (ancestor.type === 'JSXAttribute') return ['className', 'class'].includes(ancestor.name.name);
+        const name =
+            ancestor.type === 'VariableDeclarator' ? holderName(ancestor.id)
+            : ancestor.type === 'Property' && !ancestor.computed ? holderName(ancestor.key)
+            : ancestor.type === 'AssignmentExpression' ? holderName(ancestor.left)
+            : '';
+        if (CLASS_HOLDER_NAME.test(name)) return true;
+    }
+    return false;
 }
 
 function eachString(context, check) {
     const report = (node, text) => {
-        if (!inClassNameAttribute(context, node) && !looksLikeClassList(text)) return;
+        if (!inClassContext(context, node) && !looksLikeClassList(text)) return;
         for (const message of check(text)) context.report({ node, message });
     };
     return {
@@ -190,9 +222,9 @@ function eachString(context, check) {
             report(node, node.value);
         },
         // `bg-neutral-200 ${x} dark:bg-neutral-800` は 1 つのクラスの並びなので、断片をつないで見る
-        // (断片ごとに見ると dark: の対が別の断片にあって誤って止める)。
+        // (断片ごとに見ると dark: の対が別の断片にあって誤って止める)。タグ付き(String.raw`…` など)も同じに見る:
+        // クラスでない中身(SQL・CSS)は、上の文脈と looksLikeClassList の判定で外れる。
         TemplateLiteral(node) {
-            if (node.parent?.type === 'TaggedTemplateExpression') return;
             report(node, node.quasis.map((quasi) => quasi.value.cooked ?? quasi.value.raw).join(' '));
         },
     };
