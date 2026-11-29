@@ -43,7 +43,7 @@ export function PlanTable({ finance }: { finance: FinanceState }) {
                 <Input aria-label="Cash 毎月の増減" value={draft.cash} onChange={event => patch('cash', event.target.value)} disabled={finance.saving} className="w-32 text-right tabular-nums" />
                 {/* 外すと NISA は 0 に戻す(残すと、振替でない NISA の額として下の欄に出てしまう) */}
                 <label className={`mt-1 flex items-center justify-end gap-1 text-sm ${MUTED}`}>
-                    <input type="checkbox" checked={draft.transfer} onChange={event => finance.setEventDraft({ ...draft, transfer: event.target.checked, nisa: '0' })} disabled={finance.saving} className="accent-amber-500" />
+                    <input type="checkbox" checked={draft.transfer} onChange={event => finance.setEventDraft({ ...draft, transfer: event.target.checked, nisa: '0' })} disabled={finance.saving} className="accent-amber-500 dark:accent-amber-400" />
                     NISA と振替
                 </label>
                 {!draft.transfer && draft.nisa.trim() !== '0' && (

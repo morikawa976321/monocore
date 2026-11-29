@@ -1,0 +1,81 @@
+// lint ルールが壊れて何も検出しなくなっても、lint は緑のままで気づけない。違反を本当に見つけることを確かめる。
+import { RuleTester } from 'eslint';
+import tseslint from 'typescript-eslint';
+import { describe, expect, it } from 'vitest';
+import plugin, { findMissingDarkPairs, findTailwindViolations } from './eslint-plugin-monocore.mjs';
+
+const count = (text) => findTailwindViolations(text).length;
+
+describe('findTailwindViolations', () => {
+    it('許すクラスは通す', () => {
+        expect(count('rounded rounded-sm bg-neutral-250 dark:bg-neutral-700/30 text-amber-600 border-red-700 bg-transparent stroke-current')).toBe(0);
+        expect(count('text-sm text-base text-lg z-0 z-50 -z-10 animate-spin hover:bg-neutral-300 rounded-full w-8 h-8')).toBe(0);
+        expect(count('https://example.com/a-[b] 日本語の文 [link](url) to-do')).toBe(0);
+    });
+
+    it.each([
+        'w-[123px]', 'rounded-[3px]', 'bg-(--brand)', '[mask-type:alpha]', '[&>svg]:w-4', 'data-[open]:bg-neutral-200',
+        'shadow', 'shadow-sm', 'hover:shadow-lg', 'drop-shadow-md',
+        'rounded-md', 'rounded-t-lg', 'rounded-none',
+        'bg-white', 'text-black', 'dark:text-slate-400', 'ring-blue-500/50', 'border-x-green-300',
+        'text-xs', 'text-2xl', 'z-60', 'z-15', 'animate-pulse',
+    ])('%s を止める', (token) => {
+        expect(count(token)).toBe(1);
+    });
+
+    it('rounded-full は縦横が同じ円のときだけ', () => {
+        expect(count('rounded-full w-8 h-8')).toBe(0);
+        expect(count('rounded-full size-4')).toBe(0);
+        expect(count('rounded-full px-4 py-2')).toBe(1);
+    });
+});
+
+describe('findMissingDarkPairs', () => {
+    it('dark: の対があれば通す(variant の順は問わない)', () => {
+        expect(findMissingDarkPairs('bg-neutral-200 dark:bg-neutral-800 hover:bg-neutral-300 hover:dark:bg-neutral-700')).toEqual([]);
+    });
+
+    it('対が無い色を止める', () => {
+        expect(findMissingDarkPairs('bg-neutral-200 text-neutral-900 dark:text-neutral-50')).toHaveLength(1);
+        expect(findMissingDarkPairs('hover:bg-neutral-300 dark:bg-neutral-800')).toHaveLength(1);
+        expect(findMissingDarkPairs('accent-amber-500')).toHaveLength(1);
+    });
+
+    it('両モードで同じと決めた色は対にしなくてよい', () => {
+        expect(findMissingDarkPairs('text-neutral-500')).toEqual([]);
+        expect(findMissingDarkPairs('fixed inset-0 bg-neutral-950 opacity-50 dark:opacity-75')).toEqual([]);
+        expect(findMissingDarkPairs('bg-neutral-950')).toHaveLength(1);
+    });
+});
+
+const ruleTester = new RuleTester({
+    languageOptions: { parser: tseslint.parser, parserOptions: { ecmaFeatures: { jsx: true } } },
+});
+
+ruleTester.run('db-access-in-queries', plugin.rules['db-access-in-queries'], {
+    valid: ['Array.from(xs)', 'Buffer.from(s)', 'fetchSchedules(supabase, day)', 'supabase.auth.getSession()'],
+    invalid: [
+        { code: "supabase.from('schedules').select()", errors: 1 },
+        { code: "client.rpc('replace_schedules_for_day', {})", errors: 1 },
+        { code: "supabase.storage.from('thumbs')", errors: 1 },
+    ],
+});
+
+ruleTester.run('ui-controls', plugin.rules['ui-controls'], {
+    valid: ['<Button />', '<input type="checkbox" />', '<input type="radio" />'],
+    invalid: [
+        { code: '<button>x</button>', errors: 1 },
+        { code: '<textarea />', errors: 1 },
+        { code: '<input type="text" />', errors: 1 },
+        { code: '<input />', errors: 1 },
+    ],
+});
+
+ruleTester.run('exported-function-declarations', plugin.rules['exported-function-declarations'], {
+    valid: ['export function f() {}', 'export const config = { a: 1 }', 'const g = () => 1; export default function Page() {}'],
+    invalid: [
+        { code: 'export const f = () => 1', errors: 1 },
+        { code: 'export const f = async function () {}', errors: 1 },
+        { code: 'export default () => null', errors: 1 },
+    ],
+});
