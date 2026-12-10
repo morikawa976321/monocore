@@ -325,30 +325,30 @@ export type Database = {
           attempted_at: string
           detail: Json
           last_error: string | null
-          observed_at: string
+          observed_at: string | null
           resets_at: string | null
           service: string
-          used_percent: number
+          used_percent: number | null
           window_key: string
         }
         Insert: {
           attempted_at: string
           detail?: Json
           last_error?: string | null
-          observed_at: string
+          observed_at?: string | null
           resets_at?: string | null
           service: string
-          used_percent: number
+          used_percent?: number | null
           window_key: string
         }
         Update: {
           attempted_at?: string
           detail?: Json
           last_error?: string | null
-          observed_at?: string
+          observed_at?: string | null
           resets_at?: string | null
           service?: string
-          used_percent?: number
+          used_percent?: number | null
           window_key?: string
         }
         Relationships: []
