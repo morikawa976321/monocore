@@ -1,0 +1,17 @@
+-- -------------------------------------------------------
+-- anon から public スキーマの全表の権限を外す
+--
+-- 経緯(2026-12-10): Supabase は新しい表の anon・authenticated に ALL を自動で付ける(既定の権限)。
+-- 本番では articles / inboxes / inbox_revisions / reports / schedules / schedule_day_revisions の6表で
+-- anon の権限が残っていた(has_table_privilege で実測)。RLS は全表で有効でポリシーも anon を通さないので
+-- 今すぐの穴ではないが、守りが RLS の1層だけになる。将来ポリシーを書き間違える(TO public USING (true) など)、
+-- または RLS を切ると、画面に配られる公開の鍵(anon)で、個人のメモや予定が読み書きできてしまう。
+--
+-- anon がテーブルを使う正規の経路は無い: 画面の表アクセスは src/lib/supabase/queries/ だけで、ログインの後
+-- (AuthGate がログイン前を /login へ送る)。scraper とスキルは service_role。
+-- 公開バケット(news-thumbs)は storage スキーマで、ここの権限とは別。
+--
+-- 冪等(何度流しても同じ)。新しい表には既定の権限でまた anon の ALL が付くので、新しい表の migration で
+-- REVOKE するか、このファイルと同じ文を足す。忘れても supabase/db-tests/anon-privileges.db.test.ts が検出する。
+-- -------------------------------------------------------
+REVOKE ALL ON ALL TABLES IN SCHEMA public FROM anon;
