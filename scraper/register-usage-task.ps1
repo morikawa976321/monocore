@@ -10,9 +10,11 @@
 #     2. cursor は専用ログインが要る(人の承認が1回): `python run_usage.py cursor-login --probe`。
 #        ログインが無い間も claude と agy は取れ、cursor だけ last_error='auth_missing' になる。
 #
-# ■ 間隔(既定15分)は初期値で、測って決めたものではない
-#     claude の使用量エンドポイントはレート制限される(公式文書)ので密にはしない、というだけ。
-#     5時間枠と週次・月次が主なので、画面の鮮度に困ったら -IntervalMinutes で変える(再登録で置き換わる)。
+# ■ 間隔(既定30分)の根拠と、測っていないこと
+#     画面は古さの判定をせず「N分前」だけを出す(本人の決定 2026-12-10)。失敗した回は値を更新しないので、
+#     本人は「何時間も前なら失敗」と読む。その読み方が効くよう、正常時の古さを30分以内に収める。
+#     claude の使用量エンドポイントはレート制限される(公式文書)が、上限値は測っていない。1日48回で足りるかは未確認で、
+#     失敗が増えたら -IntervalMinutes で広げる(再登録で置き換わる)。
 #
 # ■ このファイルは UTF-8 BOM 付きで保存すること(register-task.ps1 と同じ理由。Windows PowerShell 5.1 対策)。
 #
@@ -20,7 +22,7 @@
 #   claude / agy は run_usage.py が CREATE_NO_WINDOW で子プロセスとして呼ぶので、窓は出ない。
 param(
     [string]$TaskName = "Monocore_UsageCollector",
-    [int]$IntervalMinutes = 15,
+    [int]$IntervalMinutes = 30,
     [switch]$Unregister
 )
 

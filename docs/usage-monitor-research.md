@@ -109,10 +109,10 @@ monocore は静的 SPA(Vercel)+ Supabase で、サーバ側のコードを持た
   scraper\.venv\Scripts\python.exe -X utf8 scraper\run_usage.py --dry-run
   # cursor のログインを作る(ブラウザで承認が1回要る。--probe は更新の連鎖を実測してから保存する)
   scraper\.venv\Scripts\python.exe -X utf8 scraper\run_usage.py cursor-login --probe
-  # 定期実行のタスクを登録する(本番に migration を適用したあと。間隔の既定は15分)
+  # 定期実行のタスクを登録する(本番に migration を適用したあと。間隔の既定は30分)
   pwsh -NoProfile -ExecutionPolicy Bypass -File scraper\register-usage-task.ps1
   ```
 
-- **取得の間隔は初期値(15分)で、測って決めたものではない。** claude の使用量エンドポイントがレート制限される(公式文書)ので密にしない、というだけ。画面の鮮度に困ったら `-IntervalMinutes` で変える。
+- **取得の間隔は30分**(2026-12-10)。画面は古さの判定をせず「N分前」だけを出し、失敗した回は値を更新しない(本人の決定)ので、本人は「何時間も前なら失敗」と読む。その読み方が効くよう、正常時の古さを30分以内に収める。claude の使用量エンドポイントはレート制限される(公式文書)が上限値は測っていない。1日48回で足りるかは未確認で、失敗が増えたら `-IntervalMinutes` で広げる。
 - **claude と agy は CLI を子プロセスで呼ぶ**。`pythonw.exe`(窓なし)から呼ぶので `CREATE_NO_WINDOW` を付け、作業ディレクトリは temp にして claude がリポジトリの設定やフックを拾わないようにする。claude の呼び出しは約5秒、agy は即時、cursor は数回の HTTP。
 - **cursor のトークンは `~/.monocore/cursor-usage-auth.dat`**(DPAPI)。ログやエラーメッセージにはトークンを出さない(例外は HTTP ステータスと分類コードだけを持つ)。消すと `auth_missing` になり、`cursor-login` で作り直す。
