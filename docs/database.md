@@ -24,7 +24,7 @@
 - クエリ文字列に timestamptz を素で埋めると `+00:00` の `+` が空白にデコードされ `22007`。`updated_at` を条件にした CAS(楽観ロック)の PATCH がこれで全滅する。URL エンコードするか `Z` 表記にする。コードレビューでは見つからず、実行して初めて出た(2026-07-17)。
 - 1レスポンスは `max_rows=1000` で切れる。ページングしないと黙って欠ける。
 - **Supabase の既定の権限は、新しい表の anon と authenticated に ALL を付ける。** 書き込みのポリシーが無い RLS だけに頼ると、authenticated の UPDATE / DELETE は権限エラーにならず**黙って 0 行**になる(DB テストで実測、`usage_windows`、2026-12-10)。読むだけの表は `REVOKE ALL ... FROM PUBLIC, anon, authenticated` のあと `GRANT SELECT ... TO authenticated`、書くのは `GRANT ... TO service_role` にして、権限の層でも拒否する(`supabase/migrations/20261210120000_add_usage_windows.sql`、`supabase/db-tests/usage-windows.db.test.ts`)。
-- 本番の既存の表で、anon に表レベルの権限(INSERT・SELECT)が残るのは `articles`・`inboxes`・`inbox_revisions`・`reports`・`schedules`・`schedule_day_revisions`(`has_table_privilege` で実測、2026-12-10)。RLS は全表で有効で、ポリシーは `TO authenticated USING (true)`(articles・reports・usage_windows)か `auth.uid() = user_id`(その他。anon では `auth.uid()` が NULL)なので、anon は読み書きできない。anon の実叩きは、本番の publishable key が手元に無く未実施。権限の層での拒否(上記の REVOKE)は入れていない(ポリシーの書き間違いに対する二重の守りが無い状態)。
+- **anon は public の全表の権限を持たない**(`supabase/migrations/20261210130000_revoke_anon_table_privileges.sql`、2026-12-10)。本番の6表(`articles`・`inboxes`・`inbox_revisions`・`reports`・`schedules`・`schedule_day_revisions`)に、既定の権限で付いた anon の INSERT・SELECT が残っていたのを外した(`has_table_privilege` で実測。RLS は全表で有効でポリシーも anon を通さなかったので穴ではなかったが、守りが RLS の1層だけだった)。本番へ適用した後(2026-12-11)、anon が権限を持つ表が0件で、authenticated と service_role は全13表で権限が残っていることを `has_table_privilege` で確認した。新しい表には既定の権限でまた anon の ALL が付くので、`supabase/db-tests/anon-privileges.db.test.ts` が `has_table_privilege` で全表を調べ、REVOKE を忘れた migration を push 前に落とす。anon に権限を持たせたい表を意図して作るときは、そのテストの `ANON_ALLOWED` に足す。
 
 ## 3. migration の運用
 
