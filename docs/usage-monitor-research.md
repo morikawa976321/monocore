@@ -8,9 +8,9 @@ monocore に claude・agy・cursor の利用枠を見るモニターを作るた
 | :--- | :--- | :--- | :--- | :--- |
 | claude | `claude -p "/usage" --no-session-persistence --output-format json`(PowerShell から) | **実測で動く** | 約5秒、トークン0 | 5時間枠・週次(全モデル)・週次(Fable)の使用率、週次のリセット時刻 |
 | agy | `agy usage --json` | **実測で動く** | 即時、トークン0 | モデル群ごとの 5時間・週次の残量率とリセット時刻 |
-| cursor | 簡単な経路は無い。専用ログイン+Bearer で `GetCurrentPeriodUsage`(案A) | **未実行**(認証前の応答だけ実測) | ログインを1回やる必要がある | 月次の請求サイクル内の使用額・上限・残り(cents) |
+| cursor | 専用ログイン(PKCE)+ Bearer で `GetCurrentPeriodUsage`(案A) | **実測で動いた**(2026-12-10)。ただしログインに人の承認が1回要る | 数回のリクエスト、トークン0 | 月次サイクルの使用率(総合・auto・API)、サイクル終了時刻、プラン名 |
 
-claude と agy は今日そのまま使える。cursor だけが設計の分かれ目になる。
+claude と agy はそのまま使える。cursor は、監視専用のログインを1回作れば同じ形で取れる(案A、実測)。残る設計は、そのトークンの保管と更新。
 
 ## 前提: 収集はローカル PC でしかできない
 
@@ -64,22 +64,33 @@ monocore は静的 SPA(Vercel)+ Supabase で、サーバ側のコードを持た
 
 - Admin API・Analytics API は Enterprise 限定(他プランは 403 "Enterprise access required")。個人用のキーが通る Cloud Agents API(`api.cursor.com/v1/*`)は、1エージェントのトークン数を返すだけで、支出や残量は返さない。
 - フォーラムの職員回答: 2026-03-11「CLI でプラン使用額は取れない」、2026-05「個人プラン向けの公開 API も CLI コマンドも無い」、2026-09-25「使用量データは Enterprise の機能」(`forum.cursor.com` のスレッド `usage-via-cli/154101`・`usage-api-cli-command/160967`・`how-to-get-cost-and-usage-data-using-cursor-api/172967`)。
-- API キー(`--api-key`・`CURSOR_API_KEY`)で DashboardService を叩けた報告は無い。PyPI の cursor-usage の auth.py のコメントは、個人キーは Agent API にしか届かず、使用量系は "Invalid Team API Key" で拒否されるという(1つのソースだけ。再現していない)。この PC に該当の環境変数は無い。
+- CLI は API キーを `POST /auth/exchange_user_api_key`(`Authorization: Bearer <API キー>`)でセッションに交換する実装を持つ(コード読解)。交換後のトークンで DashboardService が通るかは未検証。通れば案Aのブラウザ承認を省けるが、キーの作成にダッシュボード操作が要る。
+- API キー(`--api-key`・`CURSOR_API_KEY`)で DashboardService を直接叩けた報告は無い。PyPI の cursor-usage の auth.py のコメントは、個人キーは Agent API にしか届かず、使用量系は "Invalid Team API Key" で拒否されるという(1つのソースだけ。再現していない)。この PC に該当の環境変数は無い。
 
-### 取る経路の案(どちらも未実行)
+### 取る経路(案Aだけ実測。案B・案C は未実行)
 
-- **案A(推奨候補): monocore 専用のログインを1つ作り、その Bearer で RPC を叩く。** [robinebers/openusage](https://github.com/robinebers/openusage)(MIT、macOS のメニューバーアプリ、2026-12-08 時点で更新あり)の方式(コード読解: `Sources/OpenUsage/Providers/Cursor/CursorUsageClient.swift`・`Services/DeviceProviderLogins.swift`)。流れは、PKCE でブラウザのログインを開き(`cursor.com/loginDeepControl`)、`api2.cursor.sh/auth/poll` で自前のトークンを受け取り、`Authorization: Bearer <access JWT>` で `GetCurrentPeriodUsage` を叩き、`api2.cursor.sh/oauth/token` で更新する。CLI や本体と別のセッションなので、それらのログインは壊れないはず。報告では有効期間は約60日。OpenUsage は DPoP なしの素の Bearer で動いているが、**この PC で通るかは未確認**。ログインはブラウザ操作が要るので、本人が1回やる必要がある。
+- **案A(実測で動いた・推奨): monocore 専用のログインを1つ作り、その Bearer で RPC を叩く。** 方式の出どころは [robinebers/openusage](https://github.com/robinebers/openusage)(MIT、macOS のメニューバーアプリ)。2026-12-10 にこの PC で検証した(検証用スクリプトはトークンを表示も保存もせず、終了時に破棄した)。
+  - **ログインの手順**(CLI の `login` 実装と同じ。バンドルで確認): 32バイトの乱数の base64url を verifier、その SHA-256 の base64url を challenge とし、`https://cursor.com/loginDeepControl?challenge=…&uuid=…&mode=login&redirectTarget=cli` を**人が開いて承認する**(1回)。承認前の `POST https://api2.cursor.sh/auth/poll`(ボディ `{"uuid","verifier"}`)は 404(経路が無い 404 とは本文が違う。空ボディは 400「uuid must be a string」)。承認すると 200 で `accessToken`・`refreshToken`・`authId`・`uuid`・`challenge`・`token_type` が返る。待ち時間は余裕を見る(1回目は8分の待ちで承認が来ず失敗し、30分に延ばした2回目で通った)。
+  - **トークンの種類**: 両方とも従来形式の JWT(561文字、有効期限 60.0 日)。`session_rt_` 系(DPoP 署名が必須)ではないので、**DPoP は要らない**(実測)。CLI 本体は、受け取った従来形式のトークンを更新のときに `convert:"dpop"` で `session_rt_` へ変換する(コード読解)。monocore は変換しないので、従来形式のまま使える。
+  - **使用量の取得**: `POST https://api2.cursor.sh/aiserver.v1.DashboardService/GetCurrentPeriodUsage`(`Authorization: Bearer <accessToken>`・`Connect-Protocol-Version: 1`・`Content-Type: application/json`・ボディ `{}`)が HTTP 200。`GetPlanInfo` も 200(`planName`「Pro」・`price`・`includedUsagePeriod` `INCLUDED_USAGE_PERIOD_MONTHLY`・`billingCycleEnd`・`nextUpgrade`)。
+  - **更新**: `POST https://api2.cursor.sh/oauth/token`(ボディ `{"grant_type":"refresh_token","refresh_token":<JWT>}`、`client_id` なし)が 200 で、`access_token`・`id_token`・`shouldLogout` が返り(593文字の JWT。`refresh_token` は返らない)、新しい `access_token` でも `GetCurrentPeriodUsage` が 200。
+  - **CLI 本体のログインは無傷**: 検証の後も `cursor-agent status` はログイン済み。別のセッションなので、本体の `os-secret-store` には触れていない。
+  - **未確認**(検証のトークンは保存せず破棄したため確かめられていない): 2回目以降の更新で何を `refresh_token` として渡すか(元の `refreshToken` か、更新で得た `access_token` か。OpenUsage のコードは後者)、元の `refreshToken` が更新後も有効か、`accessToken` と `refreshToken` が同じ値か(長さと有効期限は同じ)、60日後に切れたときの形、`shouldLogout` が true になる条件。実装の前に、承認をもう1回取って、更新の連鎖を試す。
+  - **保管**: 監視用のトークンは DPAPI(Windows)などで暗号化して PC に置く。リポジトリ・docs・Supabase には置かない。ログインは最初と、60日の期限が切れたときの再ログインで人の承認が要る。
 - **案B(代替): ブラウザの Cookie で cursor.com の REST。** `Cookie: WorkosCursorSessionToken=<userId>%3A%3A<JWT>` で `GET /api/usage-summary` か `POST /api/dashboard/get-current-period-usage`(`Origin: https://cursor.com` が要る)。CodexBar・OpenUsage・cursor-usage が使う(報告)。Cookie を手で貼るので、期限切れのたびに貼り直しになる。
 - **案C(最小): 使用率は取らず、枠切れだけ記録する。** 月次の枠が切れると cursor は `ActionRequiredError: … You're out of usage` を出し、`cursor-role.cmd` の終了コードは 69 になる(`03_tools/cursor-agent.md`)。この終了コードを `cursor-role.ps1` からイベントとして残す。% も残りも見えず、切れたあとにしか分からない。ログインの手間は無い。
 
 ### 値の読み方の注意
 
-- `*_percent_used` は信用できない。フォーラムのバグ報告(2026-08)に、1288/2000(約64%)のとき `totalPercentUsed` が約3.7だった例がある。職員は別の内部指標で単純な割り算と一致しないと述べた。**`total_spend / limit` と `remaining` を自分で計算する。**
+- **使用率は `planUsage.totalPercentUsed` を使う(CLI の `/usage` と同じ)。** CLI は `totalPercentUsed` があればそれを表示し、無いときだけ `includedSpend / limit × 100` にする(バンドルの関数 `d()`、コード読解)。内訳は `autoPercentUsed`・`apiPercentUsed`、リセット日は `billingCycleEnd`。実測(2026-12-10)は 75.6・81.5・16.2 で、CLI の文言「You've used 76% of your included total usage」「…16% of your included API usage」と一致した。
+- **自分で `totalSpend / limit` を計算してはいけない。** 同じ応答で `totalSpend` 37415、`includedSpend` 2000、`bonusSpend` 35415(`totalSpend = includedSpend + bonusSpend`)、`limit` 2000(Pro の月額 $20 に当たる cents)だった。`totalSpend / limit` は 18.7、`includedSpend / limit` は 1.0 で、どちらも CLI の 76% に合わない。ボーナス分の扱いは分からず、どの割り算が「正しい」かは決められない。モニターは Cursor が表示する `totalPercentUsed` を写し、生の spend 系(`totalSpend`・`includedSpend`・`bonusSpend`・`limit`・`remainingBonus`)も一緒に記録して、意味が分かったときに再計算できるようにする。フォーラムのバグ報告(2026-08)には、1288/2000 のとき `totalPercentUsed` が約3.7になった例があり、職員は別の内部指標で単純な割り算と一致しないと述べた。
+- **`displayMessage` の文面は枠切れの判定に使わない。** 実測では `displayMessage` が「You've hit your usage limit」なのに、`totalPercentUsed` は 76%、`autoModelSelectedDisplayMessage` は「You've used 76% of your included total usage」だった。何の上限に達した意味なのかは分からない。CLI の `/usage` が組み立てるのは `included`(3つの率)と `onDemand`(オンデマンドの使用額と上限)で、`displayMessage` は出てこない(コード読解)。
+- **型と単位**(実測): `billingCycleStart`・`billingCycleEnd` はミリ秒エポックの**文字列**(実測の請求サイクルは 2026-11-19 22:14:55 JST から 2026-12-19 22:14:55 JST の30日)。金額は cents と読める。率は百分率(75.6 など)。値が 0 のときにフィールドが省略されるかは未確認。
 - アカウントの形が分かれうる。報告では、2026-11-30 に Cursor が Grok Build になり、統合アカウントは `membershipType` が `unified_*` で週次の共有プールになる。形が違うのでパースの分岐が要る。手元で裏が取れたのは、`cursor.com/docs/api` が 308 で `docs.grok.com` へ移ることと、CLI のヘルプに `GROK_BUILD_API_KEY` があること。この PC のアカウントが統合済みかは未確認(`subscriptionTier` は Pro)。
 - 既存の OSS: [steipete/CodexBar](https://github.com/steipete/CodexBar)(macOS・Linux、2026-12-09 更新)。PyPI の cursor-usage は Windows 対応だが、cursor-agent の `auth.json` の `accessToken` を読む作りなので、トークンが入っていない現行の版では動かないはず(推測)。janekbaraniewski/openusage は IDE の `state.vscdb` を読むが、IDE を消してあるので使えない。Dwtexe/cursor-stats は 2026-03 にアーカイブ済み。
 
 ## 載せ方に効くこと
 
-- 3つの値の形が違う。claude は使用率(%)、agy は残量率(0〜1)、cursor は使用額と上限(cents)。時刻も、claude は年なしの `Dec 10, 6pm (Asia/Tokyo)`、agy は ISO 8601 UTC、cursor は報告ではミリ秒エポックの文字列。共通の形(サービス・窓の種類・使用率・リセット時刻・観測時刻)に直す変換は、外部との境界で形が変わると静かに壊れる箇所なので、テストを書く価値がある(パーサの入力は上の実測の出力をそのまま使える)。
+- 3つの値の形が違う。claude は使用率(%)、agy は残量率(0〜1)、cursor は使用額と上限(cents)。時刻も、claude は年なしの `Dec 10, 6pm (Asia/Tokyo)`、agy は ISO 8601 UTC、cursor はミリ秒エポックの文字列(実測)。共通の形(サービス・窓の種類・使用率・リセット時刻・観測時刻)に直す変換は、外部との境界で形が変わると静かに壊れる箇所なので、テストを書く価値がある(パーサの入力は上の実測の出力をそのまま使える)。
 - 枠の窓が違う: claude と agy は 5時間+週次、cursor は月次(請求サイクル)。
 - 面を足す判定(`docs/decisions.md` の冒頭): 読み取り専用の導出物で、使う場面が具体的に特定できていれば足してよい。その場面は本人の決定で、未決(例: queue-task の投入判断の確認用か、枠の消費を眺めるためか)。取得頻度も未決。
