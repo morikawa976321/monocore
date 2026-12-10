@@ -170,3 +170,59 @@ export function formatResetsAt(resetsAt: string, timezone: string): string {
 export function barPercent(percent: number): number {
     return Math.min(100, Math.max(0, percent))
 }
+
+const HOUR_MS = 60 * MINUTE_MS
+const DAY_MS = 24 * HOUR_MS
+
+/**
+ * 窓の長さ(ms)。窓の経過を細い線で出すのに使う(分からなければ null で、線を出さない)。
+ * - `*_5h` は5時間。
+ * - 週の枠(`week_*`・`*_week`)は7日。週=7日は未確認の仮定(docs/usage-monitor-research.md)。
+ * - cursor の月の枠(`month_*`)は、リセット時刻(請求サイクルの終わり)の1暦月前から。サイクルの開始は DB に持っていないので代用で、
+ *   実測のサイクル(11/19 22:14 → 12/19 22:14 の30日)と一致する。前の月に同じ日が無ければ(3/31 の1か月前)その月の末日に寄せる。
+ */
+export function windowLengthMs(windowKey: string, resetsAtMs: number): number | null {
+    if (windowKey.endsWith('_5h')) return 5 * HOUR_MS
+    if (windowKey.endsWith('_week') || windowKey.startsWith('week_')) return 7 * DAY_MS
+    if (windowKey.startsWith('month_')) {
+        const end = new Date(resetsAtMs)
+        const year = end.getUTCFullYear()
+        const month = end.getUTCMonth()
+        const daysInPreviousMonth = new Date(Date.UTC(year, month, 0)).getUTCDate()
+        const start = Date.UTC(
+            year,
+            month - 1,
+            Math.min(end.getUTCDate(), daysInPreviousMonth),
+            end.getUTCHours(),
+            end.getUTCMinutes(),
+            end.getUTCSeconds(),
+            end.getUTCMilliseconds()
+        )
+        return resetsAtMs - start
+    }
+    return null
+}
+
+/**
+ * 窓が始まってから今までの割合(0〜100)。使用率の棒がこれより長ければ、リセットまで持たないペースで使っている。
+ * リセット時刻が無い窓(使っていない5時間枠など)や、長さの分からない窓は null(嘘の経過を出さない)。
+ */
+export function elapsedPercent(windowKey: string, resetsAt: string | null, nowMs: number): number | null {
+    if (resetsAt === null) return null
+    const end = Date.parse(resetsAt)
+    if (!Number.isFinite(end)) return null
+    const length = windowLengthMs(windowKey, end)
+    if (length === null || length <= 0) return null
+    return Math.min(100, Math.max(0, (1 - (end - nowMs) / length) * 100))
+}
+
+/** 同じリセット時刻が続く窓を1ブロックにまとめる(claude の週2つ、cursor の月3つ)。リセットの文字をブロックに1回だけ出すため。 */
+export function splitByReset(windows: readonly UsageWindowView[]): UsageWindowView[][] {
+    const blocks: UsageWindowView[][] = []
+    for (const window of windows) {
+        const last = blocks[blocks.length - 1]
+        if (last && last[0].resetsAt === window.resetsAt) last.push(window)
+        else blocks.push([window])
+    }
+    return blocks
+}

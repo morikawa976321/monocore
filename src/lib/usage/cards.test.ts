@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { UsageWindowListRow } from '@/src/lib/supabase/queries/usage-windows'
-import { barPercent, buildUsageCards, formatAgo, formatResetsAt, formatResetsIn } from './cards'
+import { barPercent, buildUsageCards, elapsedPercent, formatAgo, formatResetsAt, formatResetsIn, splitByReset, windowLengthMs } from './cards'
 
 const NOW = Date.parse('2026-12-10T09:00:00Z')
 const min = (n: number) => n * 60_000
@@ -90,5 +90,73 @@ describe('buildUsageCards', () => {
             ['month_total', '月(総合)'],
             ['month_new', 'month_new'],
         ])
+    })
+})
+
+describe('windowLengthMs', () => {
+    const HOUR = 3_600_000
+    const DAY = 24 * HOUR
+    const end = Date.parse('2026-12-19T13:14:55Z')
+
+    it('5時間枠は5時間、週の枠は7日(claude・agy どちらの名前も)', () => {
+        expect(windowLengthMs('session_5h', end)).toBe(5 * HOUR)
+        expect(windowLengthMs('gemini_5h', end)).toBe(5 * HOUR)
+        expect(windowLengthMs('3p_5h', end)).toBe(5 * HOUR)
+        expect(windowLengthMs('week_all', end)).toBe(7 * DAY)
+        expect(windowLengthMs('week_fable', end)).toBe(7 * DAY)
+        expect(windowLengthMs('gemini_week', end)).toBe(7 * DAY)
+        expect(windowLengthMs('3p_week', end)).toBe(7 * DAY)
+    })
+
+    it('cursor の月は、リセット時刻の1暦月前から(実測のサイクル 11/19 → 12/19 は30日)', () => {
+        expect(windowLengthMs('month_total', end)).toBe(30 * DAY)
+        // 1/15 の1か月前は前年の 12/15(31日)。
+        expect(windowLengthMs('month_auto', Date.parse('2027-01-15T00:00:00Z'))).toBe(31 * DAY)
+    })
+
+    it('前の月に同じ日が無ければ、その月の末日に寄せる(3/31 → 2/28)', () => {
+        expect(windowLengthMs('month_total', Date.parse('2026-03-31T00:00:00Z'))).toBe(31 * DAY)
+    })
+
+    it('定義に無い名前は null', () => {
+        expect(windowLengthMs('mystery', end)).toBeNull()
+    })
+})
+
+describe('elapsedPercent', () => {
+    it('窓の長さに対する経過の割合(claude の週で、あと2時間18分なら約98.6%)', () => {
+        const resetsAt = new Date(NOW + min(138)).toISOString()
+        expect(elapsedPercent('week_all', resetsAt, NOW)).toBeCloseTo((1 - 138 / (7 * 24 * 60)) * 100, 6)
+    })
+
+    it('リセット時刻が無い窓・長さの分からない窓・読めない時刻は null(嘘の経過を出さない)', () => {
+        const resetsAt = new Date(NOW + min(60)).toISOString()
+        expect(elapsedPercent('session_5h', null, NOW)).toBeNull()
+        expect(elapsedPercent('mystery', resetsAt, NOW)).toBeNull()
+        expect(elapsedPercent('week_all', 'not-a-date', NOW)).toBeNull()
+    })
+
+    it('範囲外は端に収める(リセットを過ぎたら100、窓より先のリセットなら0)', () => {
+        expect(elapsedPercent('week_all', new Date(NOW - min(1)).toISOString(), NOW)).toBe(100)
+        expect(elapsedPercent('session_5h', new Date(NOW + min(6 * 60)).toISOString(), NOW)).toBe(0)
+    })
+})
+
+describe('splitByReset', () => {
+    const w = (key: string, resetsAt: string | null) => ({ key, label: key, percent: 1, resetsAt })
+
+    it('同じリセット時刻が続く窓を1ブロックにし、違う時刻や null で切る', () => {
+        const blocks = splitByReset([
+            w('session_5h', null),
+            w('week_all', '2026-12-10T09:00:00Z'),
+            w('week_fable', '2026-12-10T09:00:00Z'),
+        ])
+        expect(blocks.map((b) => b.map((x) => x.key))).toEqual([['session_5h'], ['week_all', 'week_fable']])
+    })
+
+    it('時刻が同じでも離れていれば別ブロック。空なら空', () => {
+        const blocks = splitByReset([w('a', 'T1'), w('b', 'T2'), w('c', 'T1')])
+        expect(blocks).toHaveLength(3)
+        expect(splitByReset([])).toEqual([])
     })
 })
