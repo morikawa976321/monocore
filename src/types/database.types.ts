@@ -320,6 +320,39 @@ export type Database = {
         }
         Relationships: []
       }
+      usage_windows: {
+        Row: {
+          attempted_at: string
+          detail: Json
+          last_error: string | null
+          observed_at: string
+          resets_at: string | null
+          service: string
+          used_percent: number
+          window_key: string
+        }
+        Insert: {
+          attempted_at: string
+          detail?: Json
+          last_error?: string | null
+          observed_at: string
+          resets_at?: string | null
+          service: string
+          used_percent: number
+          window_key: string
+        }
+        Update: {
+          attempted_at?: string
+          detail?: Json
+          last_error?: string | null
+          observed_at?: string
+          resets_at?: string | null
+          service?: string
+          used_percent?: number
+          window_key?: string
+        }
+        Relationships: []
+      }
       weather_locations: {
         Row: {
           created_at: string
