@@ -1,8 +1,9 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { createClient } from '@/src/lib/supabase/client';
 import { InboxPanel } from '@/src/components/inbox/InboxPanel';
+import { UsagePanel } from '@/src/components/usage/UsagePanel';
 import { DaySection } from '@/src/components/schedules/DaySection';
 import { Button } from '@/src/components/ui/Button';
 import { useInbox } from '@/src/hooks/useInbox';
@@ -11,7 +12,7 @@ import { useNow } from '@/src/hooks/useNow';
 import { useSchedules } from '@/src/hooks/useSchedules';
 import { analyzeDays } from '@/src/lib/schedules/free-time';
 import { dateLabelToDateStr } from '@/src/lib/schedules/text-format';
-import { Inbox } from 'lucide-react';
+import { Gauge, Inbox } from 'lucide-react';
 import { LoadingIndicator } from '@/src/components/ui/LoadingIndicator';
 import { PageHeader } from '@/src/components/layout/PageHeader';
 
@@ -71,9 +72,21 @@ export default function SchedulesPage() {
         [entries, unappliedDays],
     );
 
+    // 利用枠(claude・agy・cursor の使用率)のモーダル。Inbox と同時には開かない(背面の暗転が二重になるため)。
+    const [usageOpen, setUsageOpen] = useState(false);
+
     const handleInboxToggle = () => {
         if (inboxOpen) saveInboxNow();
+        setUsageOpen(false);
         setInboxOpen((prev) => !prev);
+    };
+
+    const handleUsageToggle = () => {
+        if (inboxOpen) {
+            saveInboxNow();
+            setInboxOpen(false);
+        }
+        setUsageOpen((prev) => !prev);
     };
 
     return (
@@ -100,6 +113,18 @@ export default function SchedulesPage() {
                 )}
                 <div className="hidden sm:inline-flex">
                     <Button
+                        onClick={handleUsageToggle}
+                        color="secondary"
+                        size="md"
+                        aria-label={usageOpen ? '利用枠を閉じる' : '利用枠を開く'}
+                        className="h-9 w-28"
+                    >
+                        <Gauge className="w-4 h-4" />
+                        利用枠
+                    </Button>
+                </div>
+                <div className="hidden sm:inline-flex">
+                    <Button
                         onClick={handleInboxToggle}
                         color="secondary"
                         size="md"
@@ -118,17 +143,29 @@ export default function SchedulesPage() {
             <div className="h-1 sm:h-4 shrink-0" aria-hidden="true" />
 
             <div className="flex-1 overflow-hidden relative">
-                <Button
-                    onClick={handleInboxToggle}
-                    color="secondary"
-                    size="md"
-                    disabled={isEditLocked}
-                    className="sm:hidden fixed right-4 bottom-4 p-0 rounded h-12 w-24"
-                    aria-label={inboxOpen ? 'Inboxを閉じる' : 'Inboxを開く'}
-                >
-                    <Inbox className="w-4 h-4" />
-                    <span>Inbox</span>
-                </Button>
+                <div className="sm:hidden fixed right-4 bottom-4 flex gap-2">
+                    <Button
+                        onClick={handleUsageToggle}
+                        color="secondary"
+                        size="md"
+                        className="p-0 rounded h-12 w-24"
+                        aria-label={usageOpen ? '利用枠を閉じる' : '利用枠を開く'}
+                    >
+                        <Gauge className="w-4 h-4" />
+                        <span>利用枠</span>
+                    </Button>
+                    <Button
+                        onClick={handleInboxToggle}
+                        color="secondary"
+                        size="md"
+                        disabled={isEditLocked}
+                        className="p-0 rounded h-12 w-24"
+                        aria-label={inboxOpen ? 'Inboxを閉じる' : 'Inboxを開く'}
+                    >
+                        <Inbox className="w-4 h-4" />
+                        <span>Inbox</span>
+                    </Button>
+                </div>
                 <div
                     ref={scrollContainerRef}
                     className="h-full overflow-y-auto px-2 sm:px-6 pb-1 sm:pb-4 space-y-2 sm:space-y-4"
@@ -179,6 +216,8 @@ export default function SchedulesPage() {
                         </div>
                     </div>
                 )}
+
+                {usageOpen && <UsagePanel supabase={supabase} onClose={() => setUsageOpen(false)} />}
 
                 {inboxOpen && (
                     <InboxPanel

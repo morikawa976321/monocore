@@ -1,0 +1,172 @@
+import type { UsageWindowListRow } from '@/src/lib/supabase/queries/usage-windows'
+import { utcToLocalTime } from '@/src/lib/date'
+
+/**
+ * 利用枠モーダルに出すカードの組み立てと、表示用の整形(どちらも副作用なし)。
+ * 取り方と値の意味は docs/usage-monitor-research.md、テーブルは supabase/migrations/20261210120000_add_usage_windows.sql。
+ */
+
+export type UsageWindowView = {
+    key: string
+    label: string
+    /** 使った割合(0〜100 に収まらないことがある。cursor の総合はサービス側の定義次第で 100 を超えうる)。 */
+    percent: number
+    resetsAt: string | null
+}
+
+export type UsageSectionView = { heading: string | null; windows: UsageWindowView[] }
+
+export type UsageCardView = {
+    service: string
+    title: string
+    plan: string | null
+    /** そのサービスの最後に成功した収集の時刻。一度も成功していなければ null(窓は空)。 */
+    observedAt: string | null
+    sections: UsageSectionView[]
+}
+
+type SectionDefinition = { heading: string | null; windows: readonly (readonly [key: string, label: string])[] }
+
+// 窓の並びと名前の定義。window_key の語彙は migration のコメントが正。
+const SERVICES: readonly { service: string; title: string; sections: readonly SectionDefinition[] }[] = [
+    {
+        service: 'claude',
+        title: 'claude',
+        sections: [
+            {
+                heading: null,
+                windows: [
+                    ['session_5h', '5時間'],
+                    ['week_all', '週(全モデル)'],
+                    ['week_fable', '週(Fable)'],
+                ],
+            },
+        ],
+    },
+    {
+        service: 'agy',
+        title: 'agy',
+        sections: [
+            {
+                heading: 'Gemini',
+                windows: [
+                    ['gemini_5h', '5時間'],
+                    ['gemini_week', '週'],
+                ],
+            },
+            {
+                heading: 'Claude and GPT',
+                windows: [
+                    ['3p_5h', '5時間'],
+                    ['3p_week', '週'],
+                ],
+            },
+        ],
+    },
+    {
+        service: 'cursor',
+        title: 'cursor',
+        sections: [
+            {
+                heading: null,
+                windows: [
+                    ['month_total', '月(総合)'],
+                    ['month_auto', 'auto(内訳)'],
+                    ['month_api', 'API(内訳)'],
+                ],
+            },
+        ],
+    },
+]
+
+function planNameOf(detail: UsageWindowListRow['detail']): string | null {
+    if (detail === null || typeof detail !== 'object' || Array.isArray(detail)) return null
+    const name = detail.planName
+    return typeof name === 'string' && name.trim() !== '' ? name : null
+}
+
+/**
+ * 行からカードを組む。サービスは固定の順(claude・agy・cursor)で、行が無くても必ずカードを出す。
+ *
+ * 出すのは「そのサービスの最後に成功した収集」の行だけ。1回の収集は全窓を同じ observed_at で書くので、
+ * それより古い observed_at の行は、サービスが今は報告しなくなった窓の残りで、今の値ではない(しきい値は要らない)。
+ * 値が無い行(used_percent が NULL。一度も成功していないサービスの印の行)は出さない。
+ * 定義に無い window_key は、値を黙って捨てないよう、最後の区画に key そのままの名前で足す。
+ */
+export function buildUsageCards(rows: readonly UsageWindowListRow[]): UsageCardView[] {
+    return SERVICES.map(({ service, title, sections }) => {
+        const own = rows.flatMap((row) =>
+            row.service === service && row.used_percent !== null && row.observed_at !== null
+                ? [{ ...row, used_percent: row.used_percent, observed_at: row.observed_at }]
+                : []
+        )
+        if (own.length === 0) return { service, title, plan: null, observedAt: null, sections: [] }
+
+        const latest = Math.max(...own.map((row) => Date.parse(row.observed_at)))
+        const current = own.filter((row) => Date.parse(row.observed_at) === latest)
+        const byKey = new Map(current.map((row) => [row.window_key, row]))
+        const known = new Set(sections.flatMap((section) => section.windows.map(([key]) => key)))
+
+        const built: UsageSectionView[] = sections
+            .map((section) => ({
+                heading: section.heading,
+                windows: section.windows.flatMap(([key, label]) => {
+                    const row = byKey.get(key)
+                    return row ? [{ key, label, percent: row.used_percent, resetsAt: row.resets_at }] : []
+                }),
+            }))
+            .filter((section) => section.windows.length > 0)
+
+        const unknown = current
+            .filter((row) => !known.has(row.window_key))
+            .sort((a, b) => a.window_key.localeCompare(b.window_key))
+            .map((row) => ({ key: row.window_key, label: row.window_key, percent: row.used_percent, resetsAt: row.resets_at }))
+        if (unknown.length > 0) {
+            const last = built[built.length - 1]
+            if (last) last.windows.push(...unknown)
+            else built.push({ heading: null, windows: unknown })
+        }
+
+        const plan = current.map((row) => planNameOf(row.detail)).find((name) => name !== null) ?? null
+        return { service, title, plan, observedAt: new Date(latest).toISOString(), sections: built }
+    })
+}
+
+const MINUTE_MS = 60_000
+
+/** 「何分前のデータか」。古さの判定はせず、経過を書くだけ(本人の決定 2026-12-10。何時間も前なら本人が失敗と読む)。 */
+export function formatAgo(observedAt: string, nowMs: number): string {
+    const minutes = Math.floor((nowMs - Date.parse(observedAt)) / MINUTE_MS)
+    // 手元の時計が少し遅れていて未来になる場合も「たった今」に寄せる。
+    if (minutes < 1) return 'たった今'
+    if (minutes < 60) return `${minutes}分前`
+    const hours = Math.floor(minutes / 60)
+    if (hours < 24) return `${hours}時間前`
+    return `${Math.floor(hours / 24)}日前`
+}
+
+/**
+ * リセットまでの残り(切り捨て。2時間18分なら「あと2時間」)。リセット時刻を過ぎていたら「リセット済み」:
+ * 表示中の値はリセット前のもので、次の収集(30分以内)で入れ替わる。値は消さず、色も変えない。
+ */
+export function formatResetsIn(resetsAt: string, nowMs: number): string {
+    const remaining = Date.parse(resetsAt) - nowMs
+    if (remaining <= 0) return 'リセット済み'
+    const minutes = Math.max(1, Math.floor(remaining / MINUTE_MS))
+    if (minutes < 60) return `あと${minutes}分`
+    const hours = Math.floor(minutes / 60)
+    if (hours < 24) return `あと${hours}時間`
+    return `あと${Math.floor(hours / 24)}日`
+}
+
+/** リセット時刻を「12/10 18:00」の形で(このブラウザのタイムゾーン)。 */
+export function formatResetsAt(resetsAt: string, timezone: string): string {
+    const { date, hhmm } = utcToLocalTime(resetsAt, timezone)
+    const [, month, day] = date.split('-')
+    return `${Number(month)}/${Number(day)} ${hhmm.slice(0, 2)}:${hhmm.slice(2, 4)}`
+}
+
+/** 棒の幅(%)。100 を超える値や負の値は棒の端に収める(数字の方は元の値のまま出す)。 */
+export function barPercent(percent: number): number {
+    return Math.min(100, Math.max(0, percent))
+}
