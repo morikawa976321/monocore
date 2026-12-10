@@ -1,6 +1,6 @@
 # 利用枠モニター: claude / agy / cursor の使用量の取り方(調査 2026-12-10)
 
-monocore に claude・agy・cursor の利用枠を見るモニターを作るための、取得方法の調査。**実装はしていない。** 各項目に根拠の種類を付ける: **実測**(この PC で実行して確かめた)/ **コード読解**(手元の CLI のバンドルや公開 OSS のソースを読んだ。実行はしていない)/ **報告**(フォーラム・OSS の記述。未再現)。
+monocore に claude・agy・cursor の利用枠を見るモニターを作るための、取得方法の調査。収集側は実装済み(末尾「実装」)。画面は未実装。各項目に根拠の種類を付ける: **実測**(この PC で実行して確かめた)/ **コード読解**(手元の CLI のバンドルや公開 OSS のソースを読んだ。実行はしていない)/ **報告**(フォーラム・OSS の記述。未再現)。
 
 ## 結論
 
@@ -14,7 +14,7 @@ claude と agy はそのまま使える。cursor は、監視専用のログイ�
 
 ## 前提: 収集はローカル PC でしかできない
 
-monocore は静的 SPA(Vercel)+ Supabase で、サーバ側のコードを持たない(`AGENTS.md` の Architecture)。3つの CLI の認証はこの PC にしか無いので、ブラウザや Vercel からは取れない。形は `scraper/` と同じ「PC のスケジュールタスクが取る → Supabase に書く → SPA が読む」になる。書き込みは `scraper/store.py` と同じ service_role(`docs/database.md` 1章。認証情報は `~/.monocore/config.json`)。置き場所(`scraper/` か `mf/ops`)は未決。
+monocore は静的 SPA(Vercel)+ Supabase で、サーバ側のコードを持たない(`AGENTS.md` の Architecture)。3つの CLI の認証はこの PC にしか無いので、ブラウザや Vercel からは取れない。形は `scraper/` と同じ「PC のスケジュールタスクが取る → Supabase に書く → SPA が読む」になる。書き込みは `scraper/store.py` と同じ service_role(`docs/database.md` 1章。認証情報は `~/.monocore/config.json`)。置き場所は `scraper/`(Python・venv・設定・ログ・タスク登録の流儀が既にあるため。2026-12-10)。
 
 ## claude
 
@@ -27,7 +27,7 @@ monocore は静的 SPA(Vercel)+ Supabase で、サーバ側のコードを持た
   ```
 
   `num_turns` 0、`total_cost_usd` 0、所要 5.4 秒。続けて「24時間・7日の内訳」(リクエスト数・セッション数と、節約の提案の割合)が出る。内訳は「sessions on this machine only」で、枠の使用率そのものではない。
-- **文面の癖**: 5時間枠は 0% のときリセット時刻が出ない。週次は年が無く、末尾に `(Asia/Tokyo)` が付く。人向けの文面なので、版が上がると形が変わりうる。
+- **文面の癖**: 5時間枠は 0% のときリセット時刻が出ない。0% 以外では `Current session: 11% used · resets Dec 10, 9pm (Asia/Tokyo)` と週次と同じ形で出る(実測 2026-12-10 17:05)。時刻は年が無く、末尾に `(Asia/Tokyo)` が付く。人向けの文面なので、版が上がると形が変わりうる。
 - **既存のパーサがある**: `mf/ops/queue_task.py` の `parse_usage`(テスト `ops/tests/queue-task.test.py`)。5時間・週次・Fable を読み、読めなければ `None` を返す。タイムゾーンの括弧は見ず、年は「現在に最も近い年」で補っている。モニターもこれを共用するか、同じ形で持つのがよい。
 - **呼び方の注意**(`context-engine/03_tools/claude-code-cost.md`・`claude-code.md` の既知の知見): Git Bash から呼ぶと `/usage` がパス変換されてモデルへの質問になるので PowerShell から呼ぶ。並行して複数の `claude` が走っていると、起動直後に OAuth の更新競合で exit=1 になることがある(一過性)。読めなかった回は「不明」として記録し、「0%」や「枠なし」と混同しない。公式文書は「usage endpoint is rate limited」と書いている(`https://code.claude.com/docs/en/costs`)ので、叩く間隔は未決(実測していない)。
 - **公式の構造化経路(コード読解ではなく公式文書、2026-12-10 に全文を読んだ)**: ステータスラインのコマンドが stdin で受ける JSON に `rate_limits.five_hour.used_percentage`(0〜100)、`rate_limits.five_hour.resets_at`(Unix epoch 秒)、`rate_limits.seven_day.*` がある(`https://code.claude.com/docs/en/statusline`)。出るのは Pro・Max・Ultra だけで、セッションの最初の API 応答の後に限る。リセットを過ぎた枠は欠ける。追加された版の記載は無い。**セッションの中でしか届かない**ので、対話セッションが開いていない間は更新されず、単独のモニターの主経路にはならない(補助にはなる)。設定は `~/.claude/settings.json` の変更になるので、使うなら本人の判断。
@@ -75,8 +75,9 @@ monocore は静的 SPA(Vercel)+ Supabase で、サーバ側のコードを持た
   - **使用量の取得**: `POST https://api2.cursor.sh/aiserver.v1.DashboardService/GetCurrentPeriodUsage`(`Authorization: Bearer <accessToken>`・`Connect-Protocol-Version: 1`・`Content-Type: application/json`・ボディ `{}`)が HTTP 200。`GetPlanInfo` も 200(`planName`「Pro」・`price`・`includedUsagePeriod` `INCLUDED_USAGE_PERIOD_MONTHLY`・`billingCycleEnd`・`nextUpgrade`)。
   - **更新**: `POST https://api2.cursor.sh/oauth/token`(ボディ `{"grant_type":"refresh_token","refresh_token":<JWT>}`、`client_id` なし)が 200 で、`access_token`・`id_token`・`shouldLogout` が返り(593文字の JWT。`refresh_token` は返らない)、新しい `access_token` でも `GetCurrentPeriodUsage` が 200。
   - **CLI 本体のログインは無傷**: 検証の後も `cursor-agent status` はログイン済み。別のセッションなので、本体の `os-secret-store` には触れていない。
-  - **未確認**(検証のトークンは保存せず破棄したため確かめられていない): 2回目以降の更新で何を `refresh_token` として渡すか(元の `refreshToken` か、更新で得た `access_token` か。OpenUsage のコードは後者)、元の `refreshToken` が更新後も有効か、`accessToken` と `refreshToken` が同じ値か(長さと有効期限は同じ)、60日後に切れたときの形、`shouldLogout` が true になる条件。実装の前に、承認をもう1回取って、更新の連鎖を試す。
-  - **保管**: 監視用のトークンは DPAPI(Windows)などで暗号化して PC に置く。リポジトリ・docs・Supabase には置かない。ログインは最初と、60日の期限が切れたときの再ログインで人の承認が要る。
+  - **更新の連鎖**(実測。2回目のログインで `cursor-login --probe` を実行): 受け取った `accessToken` と `refreshToken` は**同じ値**。更新で得た `access_token` を次の `refresh_token` として渡して**更新できた**(OpenUsage のコードどおりの連鎖)。更新後も、更新前の `accessToken` は有効のままだった。つまり更新は「新しい JWT を発行して連鎖を延ばす」もので、元のトークンを失効させない。連鎖の先でも `GetCurrentPeriodUsage` は 200。
+  - **未確認**: 連鎖を延ばし続けたとき、元のログインから60日を過ぎても連鎖が生き続けるか(更新ごとに有効期限が延びるのか、最初の60日で切れるのか)、60日後に切れたときの応答の形、`shouldLogout` が true になる条件。収集スクリプトは、更新が拒否されたら `auth_expired` として記録し、画面に「再ログインが要る」を出せる。
+  - **保管**: 監視用のトークンは `~/.monocore/cursor-usage-auth.dat` に DPAPI(Windows のユーザー単位)で暗号化して置く。リポジトリ・docs・Supabase には置かない。ログインは最初と、連鎖が切れたときの再ログインで人の承認が要る。
 - **案B(代替): ブラウザの Cookie で cursor.com の REST。** `Cookie: WorkosCursorSessionToken=<userId>%3A%3A<JWT>` で `GET /api/usage-summary` か `POST /api/dashboard/get-current-period-usage`(`Origin: https://cursor.com` が要る)。CodexBar・OpenUsage・cursor-usage が使う(報告)。Cookie を手で貼るので、期限切れのたびに貼り直しになる。
 - **案C(最小): 使用率は取らず、枠切れだけ記録する。** 月次の枠が切れると cursor は `ActionRequiredError: … You're out of usage` を出し、`cursor-role.cmd` の終了コードは 69 になる(`03_tools/cursor-agent.md`)。この終了コードを `cursor-role.ps1` からイベントとして残す。% も残りも見えず、切れたあとにしか分からない。ログインの手間は無い。
 
@@ -94,3 +95,23 @@ monocore は静的 SPA(Vercel)+ Supabase で、サーバ側のコードを持た
 - 3つの値の形が違う。claude は使用率(%)、agy は残量率(0〜1)、cursor は使用額と上限(cents)。時刻も、claude は年なしの `Dec 10, 6pm (Asia/Tokyo)`、agy は ISO 8601 UTC、cursor はミリ秒エポックの文字列(実測)。共通の形(サービス・窓の種類・使用率・リセット時刻・観測時刻)に直す変換は、外部との境界で形が変わると静かに壊れる箇所なので、テストを書く価値がある(パーサの入力は上の実測の出力をそのまま使える)。
 - 枠の窓が違う: claude と agy は 5時間+週次、cursor は月次(請求サイクル)。
 - 面を足す判定(`docs/decisions.md` の冒頭): 読み取り専用の導出物で、使う場面が具体的に特定できていれば足してよい。その場面は本人の決定で、未決(例: queue-task の投入判断の確認用か、枠の消費を眺めるためか)。取得頻度も未決。
+
+## 実装(収集側。2026-12-10)
+
+- **テーブル**: `usage_windows`(`supabase/migrations/20261210120000_add_usage_windows.sql`)。(サービス, 窓)につき1行の**最新値だけ**。履歴は持たない(消費ペースを見る場面が具体的になったら足す)。権限は authenticated が SELECT のみ、書けるのは service_role だけ(`supabase/db-tests/usage-windows.db.test.ts`)。Supabase の既定の権限は authenticated に ALL を付けるので、書き込みのポリシーが無い RLS だけに頼ると UPDATE / DELETE が黙って 0 行になる。migration で authenticated からも REVOKE して SELECT だけ付け直した。
+- **失敗の持ち方**: 取れなかった回は値と `observed_at` を動かさず、そのサービスの行の `attempted_at` と `last_error`(分類コードだけ)を書く。画面は `observed_at` の古さと `last_error` で「不明」「古い」「再ログインが要る」を出し、取れていない値を 0% に見せない。コードは `scraper/usage_store.py` の `ERROR_CODES`。
+- **コード**: `scraper/run_usage.py`(入口。3ソースを独立に取り、1つ失敗しても他は書く)、`usage_parsers.py`(3つの出力を行に直す。外部の出力の形が変わると静かに壊れる境界なので、読めない形は 0 にせず `ParseError`)、`usage_cursor.py`(cursor の専用ログイン・DPAPI のトークン保管・更新・取得)、`usage_store.py`(PostgREST への書き込み)。テストは `scraper/tests/test_usage_*.py` と `test_run_usage.py`。パーサのテストの入力は、この文書に載せた実測の出力そのもの。
+- **使い方**:
+
+  ```powershell
+  # 取って表示するだけ(DB に書かない)
+  scraper\.venv\Scripts\python.exe -X utf8 scraper\run_usage.py --dry-run
+  # cursor のログインを作る(ブラウザで承認が1回要る。--probe は更新の連鎖を実測してから保存する)
+  scraper\.venv\Scripts\python.exe -X utf8 scraper\run_usage.py cursor-login --probe
+  # 定期実行のタスクを登録する(本番に migration を適用したあと。間隔の既定は15分)
+  pwsh -NoProfile -ExecutionPolicy Bypass -File scraper\register-usage-task.ps1
+  ```
+
+- **取得の間隔は初期値(15分)で、測って決めたものではない。** claude の使用量エンドポイントがレート制限される(公式文書)ので密にしない、というだけ。画面の鮮度に困ったら `-IntervalMinutes` で変える。
+- **claude と agy は CLI を子プロセスで呼ぶ**。`pythonw.exe`(窓なし)から呼ぶので `CREATE_NO_WINDOW` を付け、作業ディレクトリは temp にして claude がリポジトリの設定やフックを拾わないようにする。claude の呼び出しは約5秒、agy は即時、cursor は数回の HTTP。
+- **cursor のトークンは `~/.monocore/cursor-usage-auth.dat`**(DPAPI)。ログやエラーメッセージにはトークンを出さない(例外は HTTP ステータスと分類コードだけを持つ)。消すと `auth_missing` になり、`cursor-login` で作り直す。
