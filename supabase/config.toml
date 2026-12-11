@@ -154,7 +154,10 @@ jwt_expiry = 3600
 # JWT issuer URL. If not set, defaults to the local API URL (http://127.0.0.1:<port>/auth/v1).
 # jwt_issuer = ""
 # Path to JWT signing key. DO NOT commit your signing keys file to git.
-# signing_keys_path = "./signing_keys.json"
+# 非対称鍵(ES256)。OAuth サーバーのトークンを検証する MCP の Edge Function(supabase/functions/mcp)は
+# HS256 のトークンを拒否するので、ローカルにも要る。本番は既に ES256。ファイルは git 管理外
+# (supabase/.gitignore)。無ければ docs/mcp.md の手順で作る。
+signing_keys_path = "./signing_keys.json"
 # If disabled, the refresh token will never expire.
 enable_refresh_token_rotation = true
 # Allows refresh tokens to be reused after expiry, up to the specified interval in seconds.
@@ -343,11 +346,16 @@ enabled = false
 # OAuth server configuration
 [auth.oauth_server]
 # Enable OAuth server functionality
-enabled = false
+enabled = true
 # Path for OAuth consent flow UI
 authorization_url_path = "/oauth/consent"
 # Allow dynamic client registration
 allow_dynamic_registration = false
+
+# MCP サーバー(supabase/functions/mcp)。関数が自分でユーザーのトークンを検証するので、ゲートウェイの
+# JWT 検証は切る(切らないと、未認証の discovery リクエストがゲートウェイで落ちる)。
+[functions.mcp]
+verify_jwt = false
 
 [edge_runtime]
 enabled = true

@@ -182,3 +182,12 @@ AI が決めたこと(本人の採否は未確認):
 - 確かめたこと(ローカル。ローカル Supabase + dev サーバーと、`vite build` + `vite preview`): 全画面の遷移が再読み込み無しで動く。Magic Link のコード交換(PKCE の verifier が localStorage にある状態で `/auth/callback?code=` → `/`)。無効なコードは `/login?error=invalid_or_expired_link`。未ログインで `/reports/<slug>` を開いても、保存済みの本文は一度も描画されず `/login` へ移る(MutationObserver で確認)。開発用の自動ログイン(`import.meta.env.DEV` の中だけ)はビルドに入らない(`dist` に `local-dev-password`・`dev@localhost`・`DEV_AUTH` が無い)。ローカル Supabase は redirect の許可が `127.0.0.1` だけなので、メールのリンクの redirect は `localhost` に戻らない。そのため、メールのリンクの verify の応答の `Location` からコードを取り、`localhost` の callback に渡して確かめた(origin が許可されている Preview・本番では普通に戻る)。
 - フォントは読み込まない(Geist などの自己ホストは入れたあとに外した)。旧版も実際はシステムフォントで描画されていて、自己ホストすると見た目が変わったため(本人: 「フォント前の方がいいかも」)。経緯と確かめ方は `docs/spa-migration.md`「実装の結果」のフォント。
 - 本番への切り替えで気をつけること: Vercel の環境変数に `VITE_SUPABASE_URL`・`VITE_SUPABASE_PUBLISHABLE_KEY` を足してから main に入れる(足さずに入れると、接続先が空のビルドが本番になる)。Preview の URL は Supabase の Auth の Redirect URL に無いので、Preview でメールのリンクから戻すには、その URL(またはワイルドカード)を許可に足す必要がある。
+
+## claude.ai のコネクタ(Claude Duet など)向けに、リモート MCP サーバーを Edge Function で足した(2026-12-11。AI が構成を提案し、本人が「最小サーバーを作って疎通確認をする」と採った)
+
+- 動機は本人の発言。
+  > monocoreのschedule,日次メモ,inboxの読み書きをしたい
+- 構成・手順・実測した落とし穴・未確認の点は `docs/mcp.md`。「サーバーが無い静的 SPA」(上の節)の例外が1つ増えた: `supabase/functions/mcp/`(Deno。SPA とは別)。service_role のキーは持たず、Supabase Auth を OAuth 2.1 の認可サーバーにして、ユーザー本人のトークンで RLS 越しに読み書きする。同意画面 `/oauth/consent` が SPA に増えた。
+- 経緯: 本人がローカルの読み書き(`monocore.py`)も MCP に置き換えるべきかを尋ね、AI が「置き換えない」と答えた(無人の定時ジョブが CLI を呼ぶため。`docs/mcp.md`)。本人は異議を述べず、最小サーバーの作成を指示した。置き換えない判断は AI のもの。
+- 採らなかった案(AI の判断。理由は `docs/mcp.md`): 手元の PC の MCP をトンネルで出す、service_role を持つ関数、Vercel の関数。
+- 最小版のツールは `ping` と `check_access` だけ。予定・日次メモ・inbox のツールは、Duet からの疎通を確かめてから足す。

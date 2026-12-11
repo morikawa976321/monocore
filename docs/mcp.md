@@ -1,0 +1,57 @@
+# MCP サーバー — claude.ai のカスタムコネクタから monocore を読み書きする
+
+claude.ai のコネクタ(Claude Duet など、クラウドで動くクライアント)から、予定(schedules)・日次メモ(schedule_day_notes)・inbox(inboxes)を読み書きするためのリモート MCP サーバー。2026-12-11 に最小版(ツールは `ping` と `check_access` だけ)を作り、ローカルで疎通を確かめた。**本番への展開と、Duet からの疎通は未了**(下の「未確認」)。
+
+## 構成と、その形にした理由
+
+```
+claude.ai / Duet (クラウド) ──HTTPS──▶ Edge Function `mcp` (Streamable HTTP・ステートレス)
+        │ OAuth 2.1 (PKCE S256)                  │ 受け取ったユーザーのトークンで PostgREST を呼ぶ(RLS が効く)
+        ▼                                         ▼
+Supabase Auth(認可サーバー)  ──同意──▶  SPA の /oauth/consent(src/components/auth/OAuthConsentClient.tsx)
+```
+
+- 置き場所は Supabase の Edge Function(`supabase/functions/mcp/index.ts`)。Duet はクラウドで動き、手元のファイルも localhost も見えないので、公開 HTTPS が要る。
+- 認証は Supabase Auth を OAuth 2.1 の認可サーバーにする(beta。`supabase/config.toml` の `[auth.oauth_server]`)。発行されるアクセストークンは**ユーザー本人の JWT に `client_id` クレームが足されたもの**で、`auth.uid()` も RLS も通常のログインと同じに効く。したがってこの関数は **service_role のキーを持たない**。
+- 採らなかった案: ①手元の PC に MCP を立てて外へ出す(PC の起動に依存。quick tunnel で Authorization が落ちる報告がある) ②service_role を持つ関数(認証を自前で作ることになり、漏れた時は全権) ③Vercel の関数(`vercel.json` の全パス `index.html` への rewrite と `/.well-known/` の相性を確かめる手間があり、Vercel + Supabase でコネクタが追加できない報告も未解決)。
+- ローカル(Claude Code など)の読み書きは、今の `~/.claude/skills/monocore/monocore.py`(service_role)のまま。無人の定時ジョブ(`ops/lib/common.ps1`・`ops/queue_task.py`)が呼んでいて、OAuth のブラウザ承認を通せないため、MCP には置き換えない。
+
+## ローカルで動かす・確かめる
+
+1. 署名鍵を作る(初回だけ。ファイルは git 管理外)。`supabase/signing_keys.json` に `[]` を置いてから `npx supabase gen signing-key --algorithm ES256`(ファイルが無いと失敗する)。無いと `supabase start` が config を読めず、あっても HS256 のままだと関数がトークンを拒否する。
+2. `npx supabase start`(`[functions.mcp]` の実体 `supabase/functions/mcp/index.ts` が無いと起動に失敗する)、別の端末で `npx supabase functions serve mcp`。
+3. 同意画面を開くときは、開発サーバーを `127.0.0.1` で待ち受けさせる: プレビューの起動設定 `monocore-oauth`(`.claude/launch.json`。`npm run dev -- --host 127.0.0.1`)。Supabase は同意画面のオリジンが Site URL(`http://127.0.0.1:3000`)と一致しないと `unauthorized request origin` を返す。Vite 既定は `[::1]:3000` だけで待ち受けるため、`127.0.0.1` には届かない。
+4. `node scripts/mcp-e2e-local.mjs`: クライアント登録 → 認可(PKCE)→ 同意 → トークン交換 → MCP の呼び出し → 401 の確認 → refresh までを通す。トークンは出力しない。
+
+2026-12-11 の結果: 上のすべてが通った(トークンは ES256・`role=authenticated`・`client_id` 一致、`check_access` は RLS を通して自分の inbox の1行だけ見えた、署名を壊したトークンと無しは 401、refresh 後も `ping` が通る)。同意画面も実ブラウザで「許可」まで通り、戻り先に `code` と一致する `state` が付いた。拒否の経路は画面では確かめていない(同じ `redirect_url` で戻る)。
+
+## 本番へ出す手順(本人の操作を含む)
+
+1. Supabase ダッシュボード → Authentication → **OAuth Server**: 有効にし、認可パスを `/oauth/consent` にする。**Site URL は本番のアプリのオリジン**(同意画面がそこで配信される)。
+2. Authentication → **OAuth Apps** → Add a new client: Redirect URI は `https://claude.ai/api/mcp/auth_callback`(完全一致)、種別は Confidential。Client ID と Client Secret(一度しか表示されない)を控える。動的クライアント登録(DCR)は有効にしない(互換クライアントなら誰でも登録できてしまうので、手動登録で足りるうちは使わない)。
+3. 関数を出す: `npx supabase functions deploy mcp`(`verify_jwt = false` は config.toml から読まれる)。URL は `https://<project-ref>.supabase.co/functions/v1/mcp`。
+4. claude.ai → Settings → Connectors → Add custom connector: 上の URL を入れ、Advanced settings に Client ID / Secret を入れる。
+5. 本番の `…/functions/v1/mcp/oauth-protected-resource` と、認可サーバーのメタデータが返ることを curl で確かめる。
+
+**`supabase config push` は使わない。** config.toml の `[auth]` をそのまま本番へ書くので、ローカル用の Site URL などで本番の認証設定を上書きする。
+
+## 実測した落とし穴(2026-12-11)
+
+- 管理 API(`/auth/v1/admin/oauth/clients`)を直接叩くとき、名前の項目は `client_name`。公式の cURL 例の `name` は 201 で通るが保存されない(ダッシュボードで作れば入る)。同意画面は名前が無くてもクライアント ID を出すようにしてある。
+- ローカルでは、認可サーバーのメタデータは `/auth/v1/.well-known/oauth-authorization-server`(と `openid-configuration`)にある。RFC 8414 のパス挿入形 `/.well-known/oauth-authorization-server/auth/v1` は 404。本番で有効化した後に、どちらが返るか確かめる。
+- ゲートウェイの JWT 検証を切る `verify_jwt = false` が必須(切らないと未認証の discovery が関数に届かない)。
+- 公式ガイドの `@supabase/server` は 1.6.0 以降、Supabase CLI は 2.117.0 以降が前提。HS256 のトークンは拒否される(本番の署名鍵は 2026-12-11 に ES256 を確認済み)。
+
+## 権限の位置づけ
+
+OAuth のスコープは `openid`・`email`・`profile`・`phone` だけで、独自のスコープでは絞れない。渡すトークンは**本人としてなんでもできる JWT**で、MCP のツールの範囲に収まる保証はトークンの側には無い(直接 PostgREST を叩けば、画面と同じ権限になる)。ツールの側で絞る(読み取りと追記を中心にし、全置換・削除は入れない)のに加えて、必要になったら `auth.jwt()->>'client_id'` を見る制限的な RLS で、コネクタ経由のトークンだけ書き込めない表を作れる。Duet は離席中も自律的に動き、スケジュール実行では確認を取らない場合がある(製品ページの記述)。
+
+## 未確認
+
+- **Claude Duet が、claude.ai のカスタムコネクタを使えるか**。製品ページとヘルプ記事に MCP・カスタムコネクタの記述が無い。「Claude アカウントのコネクタを引き継ぐ」とだけある。最小版を出して、Duet から `ping` が呼べるかで確かめる。
+- Supabase の OAuth サーバーが claude.ai の要件(DCR か手動登録・refresh token・10 秒以内のトークン応答)を満たすか。Supabase は CIMD に未対応で、手動登録を使う。`anthropics/claude-ai-mcp` の issue #640(ES256 に移して解決)、#1301(Vercel + Supabase でコネクタが追加できない。issuer のパスが原因と疑われ、未解決)が参考になる。
+- 本番で OAuth サーバーを有効にした後のメタデータの URL(上の落とし穴)。
+
+## 次にやること
+
+ツール(`get_day`=予定と日次メモを同時に返す、`get_inbox`、`add_schedule`、`remove_schedule`、`append_day_note`、`append_inbox`)を足す。予定の書き込みは `replace_schedules_for_day_as`(service_role 専用)が使えないので、ユーザーのトークンで呼べて `updated_by='agent'` を付ける RPC を migration で足す。重なりの拒否・終了時刻の必須化は `monocore.py` と同じ規則を TypeScript で持つか、DB の RPC に寄せる(規則は今、`monocore.py`・`src/lib/schedules/text-format.ts`・`apply_default_schedules` にある)。

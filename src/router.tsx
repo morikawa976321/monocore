@@ -18,6 +18,7 @@ const ROUTES: { path: string; component: ComponentType }[] = [
     { path: '/reports/:slug', component: lazy(() => import('@/src/app/reports/[slug]/page')) },
     { path: '/login', component: lazy(() => import('@/src/app/login/page')) },
     { path: '/auth/callback', component: lazy(() => import('@/src/app/auth/callback/page')) },
+    { path: '/oauth/consent', component: lazy(() => import('@/src/app/oauth/consent/page')) },
 ]
 
 export function Routes() {

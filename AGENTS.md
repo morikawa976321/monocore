@@ -43,6 +43,7 @@ When a check fails, fix the cause. Do not bypass it (`--no-verify`, `eslint-disa
 - **Types:** `src/types/` — use generated `database.types.ts`.
 - **Auth gate:** there is no server-side gate. `src/components/auth/AuthGate.tsx` sends a logged-out browser to `/login` for every page (`/auth/callback` is excluded: it must finish the code exchange). The HTML holds no data and data is fetched from the browser under RLS, so a logged-out visitor can read nothing. A page that shows data kept in the browser (e.g. `/reports/[slug]` shows the cached report body from localStorage) must check `getSession()` itself before showing it. Reason and history: `docs/decisions.md`.
 - **Backend / DB:** `supabase/migrations/`, `supabase/config.toml`, `supabase/seed.sql`.
+- **The one server-side piece:** `supabase/functions/mcp/` (a Supabase Edge Function, Deno — not part of the SPA and excluded from `tsconfig.json`) is the MCP server that claude.ai connectors (e.g. Claude Duet) call. It runs as the signed-in user (Supabase OAuth 2.1 token, RLS applies) and holds no `service_role` key. Design, local setup and the production steps: `docs/mcp.md`. Never run `supabase config push` (it would overwrite production auth settings with the local ones).
 
 **Rule:** "Pages in `app`, UI in `components`, data functions in `lib`, state in `hooks`." When adding a feature: add/update migration → types → `lib/supabase/queries/*` → components → `app/**/page.tsx`.
 
@@ -109,3 +110,4 @@ Most of its rules are checked by ESLint (see "Checks"). Read it for what is not 
 | `docs/decisions.md` | Per-surface decisions and their reasons; criteria for adding/removing surfaces |
 | `docs/database.md` | Supabase: service_role vs `auth.uid()`, migration workflow, `gen types`, observation, incidents |
 | `docs/supabase-backup.md` | Periodic/manual backup, prod→local sync, recovery (including dead-tuple restore) |
+| `docs/mcp.md` | MCP server for claude.ai connectors (Edge Function + Supabase OAuth): design, local run, production steps, pitfalls, what is unverified |

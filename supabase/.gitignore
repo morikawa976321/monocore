@@ -2,6 +2,9 @@
 .branches
 .temp
 
+# ローカルの JWT 署名鍵(秘密鍵。config.toml の signing_keys_path)
+signing_keys.json
+
 # dotenvx
 .env.keys
 .env.local
