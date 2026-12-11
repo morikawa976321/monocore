@@ -18,7 +18,7 @@ Supabase Auth(認可サーバー)  ──同意──▶  SPA の /oauth/consent
 
 ## ローカルで動かす・確かめる
 
-1. 署名鍵を作る(初回だけ。ファイルは git 管理外)。`supabase/signing_keys.json` に `[]` を置いてから `npx supabase gen signing-key --algorithm ES256`(ファイルが無いと失敗する)。無いと `supabase start` が config を読めず、あっても HS256 のままだと関数がトークンを拒否する。
+1. 署名鍵を作る(初回だけ。ファイルは git 管理外)。`supabase/signing_keys.json` に `[]` を置いてから `npx supabase gen signing-key --algorithm ES256`(ファイルが無いと失敗する。`gen` は上書きを尋ねるので Y)。`config.toml` の `signing_keys_path` がこのファイルを指すので、新しい環境ではこの手順が `supabase start` より先に要る(ファイルが無いときの起動の失敗は未検証。レビューの指摘)。鍵を足さずに HS256 のままだと、関数がトークンを拒否する。
 2. `npx supabase start`(`[functions.mcp]` の実体 `supabase/functions/mcp/index.ts` が無いと起動に失敗する)、別の端末で `npx supabase functions serve mcp`。
 3. 同意画面を開くときは、開発サーバーを `127.0.0.1` で待ち受けさせる: プレビューの起動設定 `monocore-oauth`(`.claude/launch.json`。`npm run dev -- --host 127.0.0.1`)。Supabase は同意画面のオリジンが Site URL(`http://127.0.0.1:3000`)と一致しないと `unauthorized request origin` を返す。Vite 既定は `[::1]:3000` だけで待ち受けるため、`127.0.0.1` には届かない。
 4. `node scripts/mcp-e2e-local.mjs`: クライアント登録 → 認可(PKCE)→ 同意 → トークン交換 → MCP の呼び出し → 401 の確認 → refresh までを通す。トークンは出力しない。

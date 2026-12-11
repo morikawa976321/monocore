@@ -11,7 +11,7 @@ AI coding agents: follow this file for build commands, architecture, code style,
 - Install: `npm install` (also points git at the hooks in `.githooks/`; see "Checks")
 - Dev: `npm run dev`
 - **Check everything: `npm run check`** (tsc, ESLint, Vitest, `scraper/` pytest, DB tests). It must pass before the pre-push review.
-- Test: `npm test` (Vitest, then `scraper/` pytest via `scripts/run-pytest.mjs`); `npm run test:db` (`*.db.test.ts` against the local Supabase; start it with `npx supabase start`)
+- Test: `npm test` (Vitest, then `scraper/` pytest via `scripts/run-pytest.mjs`); `npm run test:db` (`*.db.test.ts` against the local Supabase; start it with `npx supabase start`; the first time on a machine, create the git-ignored local signing key first: `supabase/signing_keys.json`, see `docs/mcp.md`)
 - DB migrations (local): `npx supabase migration up`
 - DB migrations (remote): `npx supabase db push --remote --yes` (CLI v3: a bare `db push` targets the local stack, not production)
 - Migration list: `npx supabase migration list --remote` (bare = local stack)

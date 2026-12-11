@@ -31,6 +31,7 @@
 git clone https://github.com/morikawa976321/monocore.git
 cd monocore
 npm install
+echo '[]' > supabase/signing_keys.json && npx supabase gen signing-key --algorithm ES256  # 初回だけ。ローカルの署名鍵(git 管理外。MCP サーバーの認証に要る。docs/mcp.md)
 npx supabase start          # ローカルの Supabase を起動し、supabase/migrations を適用
 cp .env.example .env.local  # 起動時に表示される URL と公開キーを書き込む
 npm run dev                 # http://localhost:3000
