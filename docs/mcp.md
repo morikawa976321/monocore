@@ -1,6 +1,6 @@
 # MCP サーバー — claude.ai のカスタムコネクタから monocore を読み書きする
 
-claude.ai のコネクタ(Claude Duet など、クラウドで動くクライアント)から、予定(schedules)・日次メモ(schedule_day_notes)・inbox(inboxes)を読み書きするためのリモート MCP サーバー。2026-12-11 に最小版(ツールは `ping` と `check_access` だけ)を作り、ローカルで疎通を確かめた。**本番への展開と、Duet からの疎通は未了**(下の「未確認」)。
+claude.ai のコネクタ(Claude Duet など、クラウドで動くクライアント)から、予定(schedules)・日次メモ(schedule_day_notes)・inbox(inboxes)を読み書きするためのリモート MCP サーバー。2026-12-11 に最小版(ツールは `ping` と `check_access` だけ)を作り、ローカルで疎通を確かめた。2026-12-11 に本番へ関数を出し、OAuth サーバーを有効にした(外からの確認は「本番の確認」)。**claude.ai のコネクタ追加と、Duet からの疎通は未了**(下の「未確認」)。
 
 ## 構成と、その形にした理由
 
@@ -35,10 +35,17 @@ Supabase Auth(認可サーバー)  ──同意──▶  SPA の /oauth/consent
 
 **`supabase config push` は使わない。** config.toml の `[auth]` をそのまま本番へ書くので、ローカル用の Site URL などで本番の認証設定を上書きする。
 
+## 本番の確認(2026-12-11、外から curl)
+
+- 未認証の `initialize` は 401 で、`WWW-Authenticate: Bearer resource_metadata="…/functions/v1/mcp/oauth-protected-resource"` が付く。
+- `…/functions/v1/mcp/oauth-protected-resource` は `authorization_servers` に `…/auth/v1` を返す。
+- 認可サーバーのメタデータは `authorization_endpoint`・`token_endpoint`・`jwks_uri` を持ち、`code_challenge_methods_supported` に S256、`grant_types_supported` に `authorization_code` と `refresh_token`、`token_endpoint_auth_methods_supported` に `client_secret_basic` / `client_secret_post` を含む。
+- 確かめていないのは、本番の同意画面が Site URL のオリジンで開くこと(コネクタを追加するときに初めて通る)。
+
 ## 実測した落とし穴(2026-12-11)
 
 - 管理 API(`/auth/v1/admin/oauth/clients`)を直接叩くとき、名前の項目は `client_name`。公式の cURL 例の `name` は 201 で通るが保存されない(ダッシュボードで作れば入る)。同意画面は名前が無くてもクライアント ID を出すようにしてある。
-- ローカルでは、認可サーバーのメタデータは `/auth/v1/.well-known/oauth-authorization-server`(と `openid-configuration`)にある。RFC 8414 のパス挿入形 `/.well-known/oauth-authorization-server/auth/v1` は 404。本番で有効化した後に、どちらが返るか確かめる。
+- ローカルでは、認可サーバーのメタデータは `/auth/v1/.well-known/oauth-authorization-server`(と `openid-configuration`)にある。RFC 8414 のパス挿入形 `/.well-known/oauth-authorization-server/auth/v1` は 404。**本番(OAuth サーバーを有効にした後)は両方 200 で、同じ内容が返る**。本番ではパス挿入形も通るので、claude.ai がどちらを探しても見つかる。有効にする前は両方 404(`feature_disabled`)。
 - ゲートウェイの JWT 検証を切る `verify_jwt = false` が必須(切らないと未認証の discovery が関数に届かない)。
 - 公式ガイドの `@supabase/server` は 1.6.0 以降、Supabase CLI は 2.117.0 以降が前提。HS256 のトークンは拒否される(本番の署名鍵は 2026-12-11 に ES256 を確認済み)。
 
@@ -50,7 +57,6 @@ OAuth のスコープは `openid`・`email`・`profile`・`phone` だけで、�
 
 - **Claude Duet が、claude.ai のカスタムコネクタを使えるか**。製品ページとヘルプ記事に MCP・カスタムコネクタの記述が無い。「Claude アカウントのコネクタを引き継ぐ」とだけある。最小版を出して、Duet から `ping` が呼べるかで確かめる。
 - Supabase の OAuth サーバーが claude.ai の要件(DCR か手動登録・refresh token・10 秒以内のトークン応答)を満たすか。Supabase は CIMD に未対応で、手動登録を使う。`anthropics/claude-ai-mcp` の issue #640(ES256 に移して解決)、#1301(Vercel + Supabase でコネクタが追加できない。issuer のパスが原因と疑われ、未解決)が参考になる。
-- 本番で OAuth サーバーを有効にした後のメタデータの URL(上の落とし穴)。
 
 ## 次にやること
 
