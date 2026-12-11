@@ -1,6 +1,6 @@
 # MCP サーバー — claude.ai のカスタムコネクタから monocore を読み書きする
 
-claude.ai のコネクタ(Claude Duet など、クラウドで動くクライアント)から、予定(schedules)・日次メモ(schedule_day_notes)・inbox(inboxes)を読み書きするためのリモート MCP サーバー。2026-12-11 に最小版(ツールは `ping` と `check_access` だけ)を作り、ローカルで疎通を確かめた。2026-12-11 に本番へ関数を出し、OAuth サーバーを有効にした(外からの確認は「本番の確認」)。**claude.ai のコネクタ追加と、Duet からの疎通は未了**(下の「未確認」)。
+claude.ai のコネクタ(Claude Duet など、クラウドで動くクライアント)から、予定(schedules)・日次メモ(schedule_day_notes)・inbox(inboxes)を読み書きするためのリモート MCP サーバー。2026-12-11 に最小版(ツールは `ping` と `check_access` だけ)を作り、ローカルで疎通を確かめた。2026-12-11 に本番へ関数を出し、OAuth サーバーを有効にした(外からの確認は「本番の確認」)。**claude.ai のコネクタ追加は、トークン交換の 400 で通らず、本人の判断で中断した**(下の「中断した時点の状態」)。ツールを足す作業は、コネクタが繋がるまで着手しない。
 
 ## 構成と、その形にした理由
 
@@ -52,6 +52,20 @@ Supabase Auth(認可サーバー)  ──同意──▶  SPA の /oauth/consent
 ## 権限の位置づけ
 
 OAuth のスコープは `openid`・`email`・`profile`・`phone` だけで、独自のスコープでは絞れない。渡すトークンは**本人としてなんでもできる JWT**で、MCP のツールの範囲に収まる保証はトークンの側には無い(直接 PostgREST を叩けば、画面と同じ権限になる)。ツールの側で絞る(読み取りと追記を中心にし、全置換・削除は入れない)のに加えて、必要になったら `auth.jwt()->>'client_id'` を見る制限的な RLS で、コネクタ経由のトークンだけ書き込めない表を作れる。Duet は離席中も自律的に動き、スケジュール実行では確認を取らない場合がある(製品ページの記述)。
+
+## 中断した時点の状態(2026-12-11)
+
+**コネクタ追加の試行**: claude.ai のカスタムコネクタに本番の URL と OAuth App の Client ID / Secret を入れて接続した。認可 → 本番の同意画面での許可 → claude.ai の「最後の確認」画面までは通り、その後にデスクトップアプリが「接続を完了できませんでした」と出た(×2)。
+
+**Supabase のログで見えたこと**: claude.ai のサーバー(`python-httpx`、発信元は Anthropic の US)の `POST /auth/v1/oauth/token` が **400 `invalid_credentials`(Invalid client credentials)** で断られていた。トークンが出ていないので、MCP 関数には一度も届いていない。つまり関数・メタデータ・同意画面・署名鍵の側は原因ではない(メタデータと同意画面は通っている)。
+
+**直せなかった理由**: Secret を再生成して入れ直す手順を案内し、再試行して「まだだめ」と報告があった。再生成まで実際にやったか、再試行の `/oauth/token` の行が同じエラーだったかは、ログで確かめていない。切り分けられなかったのは次の2つで、どちらが原因かは未確定:
+- Client ID / Secret の入力が違う(取り違え、空欄、前後の空白)。
+- クライアント認証の方式の食い違い。Supabase の OAuth App(ダッシュボードで作成)の登録方式と、claude.ai が送る方式(`client_secret_basic` か `client_secret_post`)が一致していない。メタデータは両方を広告している。
+
+**再開するなら**: 同じ試行をもう一度してから、Supabase のログの `/oauth/token` の行(`x_sb_error_code` と `request.headers.content_length`)と claude.ai のコネクタ設定の入力値を突き合わせる。それでも通らなければ、`anthropics/claude-ai-mcp` に、Supabase の OAuth サーバー(手動登録の Confidential クライアント)で `invalid_credentials` になる例が既にあるかを探す(#1301 は別の症状)。クライアント認証の方式を指定できる登録(管理 API の `token_endpoint_auth_method`)を試す手もある。
+
+**本番に残っているもの**(戻すなら): デプロイ済みの Edge Function `mcp`(未認証は 401 を返すだけ)、有効にした OAuth サーバー、作成した OAuth App 1つ。使わない間は、OAuth サーバーを無効にして OAuth App を消せば、攻撃面は増えたままにならない。DB のスキーマ・データには何も加えていない。
 
 ## 未確認
 
