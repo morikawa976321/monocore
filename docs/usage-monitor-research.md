@@ -99,7 +99,7 @@ monocore は静的 SPA(Vercel)+ Supabase で、サーバ側のコードを持た
 ## 実装(収集側。2026-12-10)
 
 - **テーブル**: `usage_windows`(`supabase/migrations/20261210120000_add_usage_windows.sql`)。(サービス, 窓)につき1行の**最新値だけ**。履歴は持たない(消費ペースを見る場面が具体的になったら足す)。権限は authenticated が SELECT のみ、書けるのは service_role だけ(`supabase/db-tests/usage-windows.db.test.ts`)。Supabase の既定の権限は authenticated に ALL を付けるので、書き込みのポリシーが無い RLS だけに頼ると UPDATE / DELETE が黙って 0 行になる。migration で authenticated からも REVOKE して SELECT だけ付け直した。
-- **失敗の持ち方**: 取れなかった回は値と `observed_at` を動かさず、そのサービスの行の `attempted_at` と `last_error`(分類コードだけ)を書く。画面は最後に成功した値と「N分前」だけを出し、`last_error` は読まない(本人の決定。`docs/decisions.md` の「利用枠モーダル」)。取れていない値を 0% に見せない。`last_error` は調査用に DB へ残る。コードは `scraper/usage_store.py` の `ERROR_CODES`。
+- **失敗の持ち方**: 取れなかった回は値と `observed_at` を動かさず、そのサービスの行の `attempted_at` と `last_error`(分類コードだけ)を書く。画面は最後に成功した値と「Nm前」だけを出し、`last_error` は読まない(本人の決定。`docs/decisions.md` の「利用枠モーダル」)。取れていない値を 0% に見せない。`last_error` は調査用に DB へ残る。コードは `scraper/usage_store.py` の `ERROR_CODES`。
 - **一度も成功していないサービス**(cursor のログイン前など)は書き込み先の行が無いので、`window_key='no_data'`・`used_percent` と `observed_at` が NULL・`last_error` に理由、の印の行を置く。そのサービスが初めて成功したら収集スクリプトが消す。値と観測時刻は一組、値の無い行は理由が必須、を CHECK で守る(cursor の review 役の指摘 2026-12-10 で足した。それまでは PATCH だけで、最初の失敗が DB に残らなかった)。画面は `no_data` の行を窓として出さず、一度も成功していないサービスのカードは理由なしの「未取得」と出す(理由は画面には出ない。知りたい人が DB の `last_error` を直接読む)。
 - **コード**: `scraper/run_usage.py`(入口。3ソースを独立に取り、1つ失敗しても他は書く)、`usage_parsers.py`(3つの出力を行に直す。外部の出力の形が変わると静かに壊れる境界なので、読めない形は 0 にせず `ParseError`)、`usage_cursor.py`(cursor の専用ログイン・DPAPI のトークン保管・更新・取得)、`usage_store.py`(PostgREST への書き込み)。テストは `scraper/tests/test_usage_*.py` と `test_run_usage.py`。パーサのテストの入力は、この文書に載せた実測の出力そのもの。
 - **使い方**:
@@ -113,6 +113,6 @@ monocore は静的 SPA(Vercel)+ Supabase で、サーバ側のコードを持た
   pwsh -NoProfile -ExecutionPolicy Bypass -File scraper\register-usage-task.ps1
   ```
 
-- **取得の間隔は30分**(2026-12-10)。画面は古さの判定をせず「N分前」だけを出し、失敗した回は値を更新しない(本人の決定)ので、本人は「何時間も前なら失敗」と読む。その読み方が効くよう、正常時の古さを30分以内に収める。claude の使用量エンドポイントはレート制限される(公式文書)が上限値は測っていない。1日48回で足りるかは未確認で、失敗が増えたら `-IntervalMinutes` で広げる。
+- **取得の間隔は30分**(2026-12-10)。画面は古さの判定をせず「Nm前」だけを出し、失敗した回は値を更新しない(本人の決定)ので、本人は「何時間も前なら失敗」と読む。その読み方が効くよう、正常時の古さを30分以内に収める。claude の使用量エンドポイントはレート制限される(公式文書)が上限値は測っていない。1日48回で足りるかは未確認で、失敗が増えたら `-IntervalMinutes` で広げる。
 - **claude と agy は CLI を子プロセスで呼ぶ**。`pythonw.exe`(窓なし)から呼ぶので `CREATE_NO_WINDOW` を付け、作業ディレクトリは temp にして claude がリポジトリの設定やフックを拾わないようにする。claude の呼び出しは約5秒、agy は即時、cursor は数回の HTTP。
 - **cursor のトークンは `~/.monocore/cursor-usage-auth.dat`**(DPAPI)。ログやエラーメッセージにはトークンを出さない(例外は HTTP ステータスと分類コードだけを持つ)。消すと `auth_missing` になり、`cursor-login` で作り直す。

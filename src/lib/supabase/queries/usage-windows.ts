@@ -4,7 +4,7 @@ import type { Database } from '../../../types/database.types'
 type UsageWindowRow = Database['public']['Tables']['usage_windows']['Row']
 
 // 画面に出す列だけを選ぶ。失敗の理由(last_error)と試行の時刻(attempted_at)は、画面では読まない
-// (最後に成功した値と「N分前」だけを出す。本人の決定 2026-12-10)。DB には調査用に残っている。
+// (最後に成功した値と「Nm前」だけを出す。本人の決定 2026-12-10)。DB には調査用に残っている。
 export type UsageWindowListRow = Pick<
     UsageWindowRow,
     'service' | 'window_key' | 'used_percent' | 'resets_at' | 'observed_at' | 'detail'

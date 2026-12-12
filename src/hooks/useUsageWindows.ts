@@ -7,13 +7,13 @@ type UseUsageWindowsReturn = {
     /** 読み込み中は null。 */
     rows: UsageWindowListRow[] | null;
     loadFailed: boolean;
-    /** 「N分前」「あと N 時間」の基準(ms)。開いている間は1分ごとに進める。 */
+    /** 「Nm前」と残り時間の基準(ms)。開いている間は1分ごとに進める。 */
     nowMs: number;
 };
 
 /**
  * 利用枠(usage_windows)を読む。モーダルを開くたびに1回取り(マウントで取る)、開いている間は読み直さない
- * (収集は30分ごとで、開いている間に値は変わらないため)。「N分前」の表示だけ、時計に合わせて進める。
+ * (収集は30分ごとで、開いている間に値は変わらないため)。「Nm前」の表示だけ、時計に合わせて進める。
  */
 export function useUsageWindows(supabase: SupabaseClient<Database>): UseUsageWindowsReturn {
     const [rows, setRows] = useState<UsageWindowListRow[] | null>(null);

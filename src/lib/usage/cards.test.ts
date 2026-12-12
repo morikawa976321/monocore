@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { UsageWindowListRow } from '@/src/lib/supabase/queries/usage-windows'
-import { barPercent, buildUsageCards, elapsedPercent, formatAgo, formatResetsAt, formatResetsIn, splitByReset, windowLengthMs } from './cards'
+import { barPercent, buildUsageCards, elapsedPercent, formatAgo, formatResetsIn, splitByReset, windowLengthMs } from './cards'
 
 const NOW = Date.parse('2026-12-10T09:00:00Z')
 const min = (n: number) => n * 60_000
@@ -12,36 +12,31 @@ function row(service: string, window_key: string, overrides: Partial<UsageWindow
 describe('formatAgo', () => {
     it('分・時間・日の境目で切り替わる', () => {
         const ago = (ms: number) => formatAgo(new Date(NOW - ms).toISOString(), NOW)
-        expect(ago(59_000)).toBe('たった今')
-        expect(ago(min(1))).toBe('1分前')
-        expect(ago(min(59) + 59_000)).toBe('59分前')
-        expect(ago(min(60))).toBe('1時間前')
-        expect(ago(min(23 * 60 + 59))).toBe('23時間前')
-        expect(ago(min(24 * 60))).toBe('1日前')
+        expect(ago(59_000)).toBe('今')
+        expect(ago(min(1))).toBe('1m前')
+        expect(ago(min(59) + 59_000)).toBe('59m前')
+        expect(ago(min(60))).toBe('1h前')
+        expect(ago(min(23 * 60 + 59))).toBe('23h前')
+        expect(ago(min(24 * 60))).toBe('1d前')
     })
 
     it('手元の時計が遅れて観測時刻が未来になっても、負の分数にならない', () => {
-        expect(formatAgo(new Date(NOW + min(5)).toISOString(), NOW)).toBe('たった今')
+        expect(formatAgo(new Date(NOW + min(5)).toISOString(), NOW)).toBe('今')
     })
 })
 
 describe('formatResetsIn', () => {
-    it('切り捨てで分・時間・日を出し、過ぎていたら「リセット済み」', () => {
+    it('m・h+m・d+h の形で切り捨て、過ぎていたら reset', () => {
         const inMs = (ms: number) => formatResetsIn(new Date(NOW + ms).toISOString(), NOW)
-        expect(inMs(-1)).toBe('リセット済み')
-        expect(inMs(0)).toBe('リセット済み')
-        expect(inMs(30_000)).toBe('あと1分')
-        expect(inMs(min(59) + 59_000)).toBe('あと59分')
-        expect(inMs(min(138))).toBe('あと2時間') // 2時間18分
-        expect(inMs(min(24 * 60 - 1))).toBe('あと23時間')
-        expect(inMs(min(24 * 60 * 4 + 17 * 60))).toBe('あと4日') // 4日17時間
-    })
-})
-
-describe('formatResetsAt', () => {
-    it('指定のタイムゾーンで「月/日 時:分」(ゼロ詰めは時分だけ)', () => {
-        expect(formatResetsAt('2026-12-10T09:00:00Z', 'Asia/Tokyo')).toBe('12/10 18:00')
-        expect(formatResetsAt('2026-03-04T23:05:00Z', 'Asia/Tokyo')).toBe('3/5 08:05')
+        expect(inMs(-1)).toBe('reset')
+        expect(inMs(0)).toBe('reset')
+        expect(inMs(30_000)).toBe('1m')
+        expect(inMs(min(59) + 59_000)).toBe('59m')
+        expect(inMs(min(60))).toBe('1h0m')
+        expect(inMs(min(138))).toBe('2h18m')
+        expect(inMs(min(24 * 60 - 1))).toBe('23h59m')
+        expect(inMs(min(24 * 60))).toBe('1d0h')
+        expect(inMs(min(24 * 60 * 4 + 17 * 60 + 59))).toBe('4d17h')
     })
 })
 
@@ -87,7 +82,7 @@ describe('buildUsageCards', () => {
         ])
         expect(cards[2].plan).toBe('Pro')
         expect(cards[2].sections[0].windows.map((w) => [w.key, w.label])).toEqual([
-            ['month_total', '月(総合)'],
+            ['month_total', '1mo'],
             ['month_new', 'month_new'],
         ])
     })

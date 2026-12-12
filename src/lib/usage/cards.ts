@@ -1,5 +1,4 @@
 import type { UsageWindowListRow } from '@/src/lib/supabase/queries/usage-windows'
-import { utcToLocalTime } from '@/src/lib/date'
 
 /**
  * 利用枠モーダルに出すカードの組み立てと、表示用の整形(どちらも副作用なし)。
@@ -36,9 +35,9 @@ const SERVICES: readonly { service: string; title: string; sections: readonly Se
             {
                 heading: null,
                 windows: [
-                    ['session_5h', '5時間'],
-                    ['week_all', '週(全モデル)'],
-                    ['week_fable', '週(Fable)'],
+                    ['session_5h', '5h'],
+                    ['week_all', '7d'],
+                    ['week_fable', 'Fable'],
                 ],
             },
         ],
@@ -50,15 +49,15 @@ const SERVICES: readonly { service: string; title: string; sections: readonly Se
             {
                 heading: 'Gemini',
                 windows: [
-                    ['gemini_5h', '5時間'],
-                    ['gemini_week', '週'],
+                    ['gemini_5h', '5h'],
+                    ['gemini_week', '7d'],
                 ],
             },
             {
-                heading: 'Claude and GPT',
+                heading: 'Claude / GPT',
                 windows: [
-                    ['3p_5h', '5時間'],
-                    ['3p_week', '週'],
+                    ['3p_5h', '5h'],
+                    ['3p_week', '7d'],
                 ],
             },
         ],
@@ -70,9 +69,9 @@ const SERVICES: readonly { service: string; title: string; sections: readonly Se
             {
                 heading: null,
                 windows: [
-                    ['month_total', '月(総合)'],
-                    ['month_auto', 'auto(内訳)'],
-                    ['month_api', 'API(内訳)'],
+                    ['month_total', '1mo'],
+                    ['month_auto', 'auto'],
+                    ['month_api', 'API'],
                 ],
             },
         ],
@@ -137,33 +136,26 @@ const MINUTE_MS = 60_000
 /** 「何分前のデータか」。古さの判定はせず、経過を書くだけ(本人の決定 2026-12-10。何時間も前なら本人が失敗と読む)。 */
 export function formatAgo(observedAt: string, nowMs: number): string {
     const minutes = Math.floor((nowMs - Date.parse(observedAt)) / MINUTE_MS)
-    // 手元の時計が少し遅れていて未来になる場合も「たった今」に寄せる。
-    if (minutes < 1) return 'たった今'
-    if (minutes < 60) return `${minutes}分前`
+    // 手元の時計が少し遅れていて未来になる場合も「今」に寄せる。
+    if (minutes < 1) return '今'
+    if (minutes < 60) return `${minutes}m前`
     const hours = Math.floor(minutes / 60)
-    if (hours < 24) return `${hours}時間前`
-    return `${Math.floor(hours / 24)}日前`
+    if (hours < 24) return `${hours}h前`
+    return `${Math.floor(hours / 24)}d前`
 }
 
 /**
- * リセットまでの残り(切り捨て。2時間18分なら「あと2時間」)。リセット時刻を過ぎていたら「リセット済み」:
- * 表示中の値はリセット前のもので、次の収集(30分以内)で入れ替わる。値は消さず、色も変えない。
+ * リセットまでの残り(分は切り捨て)。`39m`・`2h39m`・`4d15h` の形で、文は足さない(本人の決定 2026-12-13)。
+ * リセット時刻を過ぎていたら `reset`: 表示中の値はリセット前のもので、次の収集(30分以内)で入れ替わる。値は消さない。
  */
 export function formatResetsIn(resetsAt: string, nowMs: number): string {
     const remaining = Date.parse(resetsAt) - nowMs
-    if (remaining <= 0) return 'リセット済み'
+    if (remaining <= 0) return 'reset'
     const minutes = Math.max(1, Math.floor(remaining / MINUTE_MS))
-    if (minutes < 60) return `あと${minutes}分`
+    if (minutes < 60) return `${minutes}m`
     const hours = Math.floor(minutes / 60)
-    if (hours < 24) return `あと${hours}時間`
-    return `あと${Math.floor(hours / 24)}日`
-}
-
-/** リセット時刻を「12/10 18:00」の形で(このブラウザのタイムゾーン)。 */
-export function formatResetsAt(resetsAt: string, timezone: string): string {
-    const { date, hhmm } = utcToLocalTime(resetsAt, timezone)
-    const [, month, day] = date.split('-')
-    return `${Number(month)}/${Number(day)} ${hhmm.slice(0, 2)}:${hhmm.slice(2, 4)}`
+    if (hours < 24) return `${hours}h${minutes % 60}m`
+    return `${Math.floor(hours / 24)}d${hours % 24}h`
 }
 
 /** 棒の幅(%)。100 を超える値や負の値は棒の端に収める(数字の方は元の値のまま出す)。 */
@@ -175,7 +167,7 @@ const HOUR_MS = 60 * MINUTE_MS
 const DAY_MS = 24 * HOUR_MS
 
 /**
- * 窓の長さ(ms)。窓の経過を細い線で出すのに使う(分からなければ null で、線を出さない)。
+ * 窓の長さ(ms)。窓の経過を縦線の位置で出すのに使う(分からなければ null で、線を出さない)。
  * - `*_5h` は5時間。
  * - 週の枠(`week_*`・`*_week`)は7日。週=7日は未確認の仮定(docs/usage-monitor-research.md)。
  * - cursor の月の枠(`month_*`)は、リセット時刻(請求サイクルの終わり)の1暦月前から。サイクルの開始は DB に持っていないので代用で、
@@ -204,7 +196,7 @@ export function windowLengthMs(windowKey: string, resetsAtMs: number): number | 
 }
 
 /**
- * 窓が始まってから今までの割合(0〜100)。使用率の棒がこれより長ければ、リセットまで持たないペースで使っている。
+ * 窓が始まってから今までの割合(0〜100)。棒の上の縦線の位置で、使用率の塗りがこれを超えていれば、リセットまで持たないペース。
  * リセット時刻が無い窓(使っていない5時間枠など)や、長さの分からない窓は null(嘘の経過を出さない)。
  */
 export function elapsedPercent(windowKey: string, resetsAt: string | null, nowMs: number): number | null {
@@ -216,7 +208,7 @@ export function elapsedPercent(windowKey: string, resetsAt: string | null, nowMs
     return Math.min(100, Math.max(0, (1 - (end - nowMs) / length) * 100))
 }
 
-/** 同じリセット時刻が続く窓を1ブロックにまとめる(claude の週2つ、cursor の月3つ)。リセットの文字をブロックに1回だけ出すため。 */
+/** 同じリセット時刻が続く窓を1ブロックにまとめる(claude の週2つ、cursor の月3つ)。行を詰めて並べ、残り時間は先頭の行にだけ出すため。 */
 export function splitByReset(windows: readonly UsageWindowView[]): UsageWindowView[][] {
     const blocks: UsageWindowView[][] = []
     for (const window of windows) {
