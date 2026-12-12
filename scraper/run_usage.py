@@ -42,6 +42,10 @@ logger = get_logger(__name__)
 
 CLI_TIMEOUT_SECONDS = 90
 CREATE_NO_WINDOW = 0x08000000
+# agy は前回の更新確認から15分以上空くと裏で自動更新のプロセスを起動し、その子が新しいコンソールを開く。
+# 孫なので CREATE_NO_WINDOW では抑えられず、30分ごとの定期実行のたびに窓が一瞬出た(2026-12-12 実測)。
+# この呼び出しだけ自動更新を止める(ほかで agy を使うときは従来どおり更新される)。
+AGY_ENV = {"AGY_CLI_DISABLE_AUTO_UPDATE": "true"}
 
 
 class SourceError(Exception):
@@ -62,7 +66,7 @@ def find_exe(name, fallbacks):
     return None
 
 
-def run_cli(args, runner=subprocess.run):
+def run_cli(args, runner=subprocess.run, extra_env=None):
     """CLI を呼んで標準出力を返す。起動できない・時間切れ・非0終了は SourceError('unavailable')。"""
     try:
         completed = runner(
@@ -74,6 +78,7 @@ def run_cli(args, runner=subprocess.run):
             timeout=CLI_TIMEOUT_SECONDS,
             stdin=subprocess.DEVNULL,
             cwd=tempfile.gettempdir(),
+            env={**os.environ, **extra_env} if extra_env else None,
             creationflags=CREATE_NO_WINDOW if os.name == "nt" else 0,
         )
     except (OSError, subprocess.TimeoutExpired) as e:
@@ -102,7 +107,7 @@ def collect_agy(now, runner=subprocess.run):
     exe = find_exe("agy", [os.path.join(os.environ.get("LOCALAPPDATA", ""), "agy", "bin", "agy.exe")])
     if not exe:
         raise SourceError("unavailable", "agy が見つかりません")
-    out = run_cli([exe, "usage", "--json"], runner)
+    out = run_cli([exe, "usage", "--json"], runner, AGY_ENV)
     try:
         return parse_agy_usage(json.loads(out))
     except ValueError:

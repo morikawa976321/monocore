@@ -113,8 +113,10 @@ def test_collect_claude_failure_codes(monkeypatch, runner, code):
 def test_collect_agy_reads_json_and_reports_bad_output(monkeypatch):
     monkeypatch.setattr(run_usage, "find_exe", lambda name, fallbacks: "agy")
     payload = {"command": {"data": {"groups": [{"buckets": [{"id": "gemini-weekly", "window": "weekly", "remaining_fraction": 0.5, "reset_time": "2026-12-14T23:59:03Z"}]}]}}}
-    rows = collect_agy(NOW, FakeRunner(json.dumps(payload)))
+    runner = FakeRunner(json.dumps(payload))
+    rows = collect_agy(NOW, runner)
     assert rows[0]["window_key"] == "gemini_week" and rows[0]["used_percent"] == 50.0
+    assert runner.calls[0][1]["env"]["AGY_CLI_DISABLE_AUTO_UPDATE"] == "true"  # 自動更新がコンソール窓を開く
     with pytest.raises(SourceError) as info:
         collect_agy(NOW, FakeRunner("Error"))
     assert info.value.code == "parse_failed"

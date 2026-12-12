@@ -19,7 +19,8 @@
 # ■ このファイルは UTF-8 BOM 付きで保存すること(register-task.ps1 と同じ理由。Windows PowerShell 5.1 対策)。
 #
 # ■ pythonw.exe を直接 Execute する理由・ワンショットにする理由は register-task.ps1 と同じ。
-#   claude / agy は run_usage.py が CREATE_NO_WINDOW で子プロセスとして呼ぶので、窓は出ない。
+#   claude / agy は run_usage.py が CREATE_NO_WINDOW で子プロセスとして呼ぶので、窓は出ない
+#   (agy はそれに加えて自動更新を止めている。理由は run_usage.py の AGY_ENV)。
 param(
     [string]$TaskName = "Monocore_UsageCollector",
     [int]$IntervalMinutes = 30,
