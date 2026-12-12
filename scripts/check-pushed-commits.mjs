@@ -6,7 +6,9 @@
  * 作業ツリーで検査しない理由: このリポジトリは複数のセッションが1つの作業ツリーを共有する。作業ツリーで走らせると、
  * 他セッションの書きかけの変更で落ちたり、コミットし忘れたファイルがあっても通ったりする(push した版は本番の
  * ビルドで落ちる)。そこで一時 worktree にコミットを取り出し、node_modules と scraper/.venv だけ本体のものを
- * ジャンクション(Windows)/シンボリックリンクでつなぐ。
+ * ジャンクション(Windows)/シンボリックリンクでつなぐ。git で管理しない supabase/signing_keys.json はコピーする
+ * (Windows ではファイルのシンボリックリンクに権限が要る)。これが無いと supabase status が失敗し、DB のテストが
+ * 黙って飛ばされる(migration を含む push は必須の指定で落ちる)。
  *
  * 片付けは「リンクを外す → フォルダを消す → git worktree prune」の順。git worktree remove は使わない
  * (リンクの先まで消す実装だと、本体の node_modules を消す)。Node の rmSync はリンクの先をたどらない。
@@ -15,7 +17,7 @@
  */
 
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, unlinkSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, unlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -54,6 +56,9 @@ for (const sha of shas) {
             symlinkSync(join(root, relative), join(dir, relative), 'junction')
             links.push(join(dir, relative))
         }
+        // コミット側の config.toml が参照するローカルの署名鍵(docs/mcp.md)。コピーは一時フォルダごと消える。
+        const signingKeys = join('supabase', 'signing_keys.json')
+        if (existsSync(join(root, signingKeys))) copyFileSync(join(root, signingKeys), join(dir, signingKeys))
         console.log(`\n[pre-push] ${sha.slice(0, 7)} を検査する(npm run check${migrations ? '、migration を含むので DB のテストも必須' : ''})`)
         const result = spawnSync('npm run check', {
             cwd: dir,
