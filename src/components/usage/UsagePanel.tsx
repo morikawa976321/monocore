@@ -100,7 +100,6 @@ function UsageBlock({ block, nowMs }: { block: UsageWindowView[]; nowMs: number 
                     key={item.key}
                     item={item}
                     nowMs={nowMs}
-                    primary={index === 0}
                     remaining={index === 0 && resetsAt ? formatResetsIn(resetsAt, nowMs) : ''}
                 />
             ))}
@@ -111,19 +110,17 @@ function UsageBlock({ block, nowMs }: { block: UsageWindowView[]; nowMs: number 
 type UsageWindowProps = {
     item: UsageWindowView;
     nowMs: number;
-    /** まとまりの先頭の行。名前を強く出す。 */
-    primary: boolean;
     remaining: string;
 };
 
-function UsageWindow({ item, nowMs, primary, remaining }: UsageWindowProps) {
+function UsageWindow({ item, nowMs, remaining }: UsageWindowProps) {
     const shown = Math.round(item.percent);
     const elapsed = elapsedPercent(item.key, item.resetsAt, nowMs);
     return (
         // 狭い画面では棒を2行目に回して横幅いっぱいにする(1行に詰めると棒が短くて読めない)。
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-base tabular-nums sm:flex-nowrap">
             <span
-                className={`min-w-12 shrink-0 ${primary ? 'font-medium text-neutral-900 dark:text-neutral-50' : 'text-neutral-700 dark:text-neutral-300'}`}
+                className={`min-w-12 shrink-0 ${item.breakdown ? 'text-neutral-700 dark:text-neutral-300' : 'font-medium text-neutral-900 dark:text-neutral-50'}`}
             >
                 {item.label}
             </span>

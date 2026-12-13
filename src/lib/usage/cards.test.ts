@@ -70,19 +70,20 @@ describe('buildUsageCards', () => {
     })
 
     it('0% は値として出る(不明と区別される)。100 を超える値はそのまま持つ', () => {
-        const cards = buildUsageCards([row('claude', 'session_5h', { used_percent: 0 }), row('cursor', 'month_total', { used_percent: 130 })])
+        const cards = buildUsageCards([row('claude', 'session_5h', { used_percent: 0 }), row('cursor', 'month_auto', { used_percent: 130 })])
         expect(cards[0].sections[0].windows[0].percent).toBe(0)
         expect(cards[2].sections[0].windows[0].percent).toBe(130)
     })
 
-    it('定義に無い window_key は捨てずに最後の区画へ足す。プラン名は detail から取る', () => {
+    it('定義に無い window_key は捨てずに最後の区画へ足す。出さない窓(cursor の全体)は足さず、プラン名はその detail から取る', () => {
         const cards = buildUsageCards([
             row('cursor', 'month_total', { detail: { planName: 'Pro', limit: 2000 } }),
+            row('cursor', 'month_auto'),
             row('cursor', 'month_new', { used_percent: 7 }),
         ])
         expect(cards[2].plan).toBe('Pro')
         expect(cards[2].sections[0].windows.map((w) => [w.key, w.label])).toEqual([
-            ['month_total', '1mo'],
+            ['month_auto', 'auto'],
             ['month_new', 'month_new'],
         ])
     })

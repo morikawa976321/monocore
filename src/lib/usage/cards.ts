@@ -8,9 +8,11 @@ import type { UsageWindowListRow } from '@/src/lib/supabase/queries/usage-window
 export type UsageWindowView = {
     key: string
     label: string
-    /** 使った割合(0〜100 に収まらないことがある。cursor の総合はサービス側の定義次第で 100 を超えうる)。 */
+    /** 使った割合(サービス側の定義次第で 0〜100 に収まらないことがある)。 */
     percent: number
     resetsAt: string | null
+    /** 直前の窓の内訳(claude の Fable は 7d の一部)。画面は名前を弱く出す。 */
+    breakdown?: boolean
 }
 
 export type UsageSectionView = { heading: string | null; windows: UsageWindowView[] }
@@ -26,8 +28,18 @@ export type UsageCardView = {
 
 type SectionDefinition = { heading: string | null; windows: readonly (readonly [key: string, label: string])[] }
 
+type ServiceDefinition = {
+    service: string
+    title: string
+    sections: readonly SectionDefinition[]
+    /** 集めてはいるが画面に出さない窓。定義に無い窓とは違い、末尾にも足さない。 */
+    hidden?: readonly string[]
+}
+
+const BREAKDOWN_KEYS: ReadonlySet<string> = new Set(['week_fable'])
+
 // 窓の並びと名前の定義。window_key の語彙は migration のコメントが正。
-const SERVICES: readonly { service: string; title: string; sections: readonly SectionDefinition[] }[] = [
+const SERVICES: readonly ServiceDefinition[] = [
     {
         service: 'claude',
         title: 'claude',
@@ -69,12 +81,13 @@ const SERVICES: readonly { service: string; title: string; sections: readonly Se
             {
                 heading: null,
                 windows: [
-                    ['month_total', '1mo'],
                     ['month_auto', 'auto'],
                     ['month_api', 'API'],
                 ],
             },
         ],
+        // 全体は出さず auto と API だけ(本人の決定 2026-12-13)。プラン名はこの行の detail にある。
+        hidden: ['month_total'],
     },
 ]
 
@@ -93,7 +106,7 @@ function planNameOf(detail: UsageWindowListRow['detail']): string | null {
  * 定義に無い window_key は、値を黙って捨てないよう、最後の区画に key そのままの名前で足す。
  */
 export function buildUsageCards(rows: readonly UsageWindowListRow[]): UsageCardView[] {
-    return SERVICES.map(({ service, title, sections }) => {
+    return SERVICES.map(({ service, title, sections, hidden = [] }) => {
         const own = rows.flatMap((row) =>
             row.service === service && row.used_percent !== null && row.observed_at !== null
                 ? [{ ...row, used_percent: row.used_percent, observed_at: row.observed_at }]
@@ -104,14 +117,16 @@ export function buildUsageCards(rows: readonly UsageWindowListRow[]): UsageCardV
         const latest = Math.max(...own.map((row) => Date.parse(row.observed_at)))
         const current = own.filter((row) => Date.parse(row.observed_at) === latest)
         const byKey = new Map(current.map((row) => [row.window_key, row]))
-        const known = new Set(sections.flatMap((section) => section.windows.map(([key]) => key)))
+        const known = new Set([...hidden, ...sections.flatMap((section) => section.windows.map(([key]) => key))])
 
         const built: UsageSectionView[] = sections
             .map((section) => ({
                 heading: section.heading,
                 windows: section.windows.flatMap(([key, label]) => {
                     const row = byKey.get(key)
-                    return row ? [{ key, label, percent: row.used_percent, resetsAt: row.resets_at }] : []
+                    return row
+                        ? [{ key, label, percent: row.used_percent, resetsAt: row.resets_at, breakdown: BREAKDOWN_KEYS.has(key) }]
+                        : []
                 }),
             }))
             .filter((section) => section.windows.length > 0)
@@ -208,7 +223,7 @@ export function elapsedPercent(windowKey: string, resetsAt: string | null, nowMs
     return Math.min(100, Math.max(0, (1 - (end - nowMs) / length) * 100))
 }
 
-/** 同じリセット時刻が続く窓を1ブロックにまとめる(claude の週2つ、cursor の月3つ)。行を詰めて並べ、残り時間は先頭の行にだけ出すため。 */
+/** 同じリセット時刻が続く窓を1ブロックにまとめる(claude の週2つ、cursor の月2つ)。行を詰めて並べ、残り時間は先頭の行にだけ出すため。 */
 export function splitByReset(windows: readonly UsageWindowView[]): UsageWindowView[][] {
     const blocks: UsageWindowView[][] = []
     for (const window of windows) {
