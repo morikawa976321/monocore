@@ -11,7 +11,7 @@ export type UsageWindowView = {
     /** 使った割合(サービス側の定義次第で 0〜100 に収まらないことがある)。 */
     percent: number
     resetsAt: string | null
-    /** 直前の窓の内訳(claude の Fable は 7d の一部)。画面は名前を弱く出す。 */
+    /** 直前の窓の内訳(claude の Fable は 7d の一部)。画面は名前を弱く出し、右の列に置く。 */
     breakdown?: boolean
 }
 
@@ -231,7 +231,7 @@ export function elapsedPercent(windowKey: string, resetsAt: string | null, nowMs
     return Math.min(100, Math.max(0, (1 - (end - nowMs) / length) * 100))
 }
 
-/** 同じリセット時刻が続く窓を1ブロックにまとめる(claude の週2つ、cursor の月2つ)。行を詰めて並べ、残り時間は先頭の行にだけ出すため。 */
+/** 同じリセット時刻が続く窓を1ブロックにまとめる(claude の週2つ、cursor の月2つ)。残り時間を先頭の窓にだけ出すため。 */
 export function splitByReset(windows: readonly UsageWindowView[]): UsageWindowView[][] {
     const blocks: UsageWindowView[][] = []
     for (const window of windows) {
