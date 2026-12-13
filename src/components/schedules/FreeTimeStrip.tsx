@@ -30,11 +30,11 @@ type FreeTimeStripProps = {
     nowMinutes?: number;
 };
 
-/** 1日（0:00〜24:00）を睡眠・非自由・自由で塗り分けた帯。 */
+/** 1日（0:00〜24:00）を睡眠・非自由・自由で塗り分けた帯。PC は枠つきの帯、スマホは枠の無い細い帯。 */
 export function FreeTimeStrip({ analysis, nowMinutes }: FreeTimeStripProps) {
     return (
         <div
-            className="relative h-3 rounded-sm border border-neutral-400 dark:border-neutral-600"
+            className="relative h-1.5 sm:h-3 sm:rounded-sm sm:border sm:border-neutral-400 sm:dark:border-neutral-600"
             aria-hidden="true"
         >
             {analysis.runs.map((r) => (

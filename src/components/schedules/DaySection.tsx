@@ -71,11 +71,12 @@ export function DaySection({
                 }`}
         >
             {/* 日付行。本文の解析結果に応じて警告ラベルも表示する。 */}
-            <header className="px-2 sm:px-4 py-2 border-b border-neutral-300 dark:border-neutral-700 bg-neutral-200 dark:bg-neutral-700/30 text-sm leading-6 flex items-center justify-between">
+            {/* スマホは帯が2段目に回り見出し行の下端を兼ねるので、下線は PC だけに引く。 */}
+            <header className="px-2 sm:px-4 py-2 sm:border-b border-neutral-300 dark:border-neutral-700 bg-neutral-200 dark:bg-neutral-700/30 text-sm leading-6 flex flex-wrap sm:flex-nowrap items-center justify-between">
                 <div className="flex items-center text-neutral-700 dark:text-neutral-300">
                     <span>{entry.dateLabel}</span>
                     {/* 不正な行がある日だけ警告表示する。その日は保存されない。PC では帯の左端が日ごとに
-                        ずれないよう、バッジの無い日も同じ幅を見えない形で空けておく(スマホは帯が無いので空けない)。 */}
+                        ずれないよう、バッジの無い日も同じ幅を見えない形で空けておく(スマホは帯が別の段なので空けない)。 */}
                     <span
                         title={
                             issues.length > 0
@@ -88,10 +89,12 @@ export function DaySection({
                         Invalid format
                     </span>
                 </div>
-                {/* 3色の帯は見出し行の中に置き、カードの高さを増やさない(下の最低高のコメントと同じ理由で、
-                    60日分のスクロール長が伸びるのを避ける)。スマホは幅が無いので出さない。
+                {/* 3色の帯。PC は見出し行の中に置き、カードの高さを増やさない(下の最低高のコメントと同じ理由で、
+                    60日分のスクロール長が伸びるのを避ける)。スマホは日付の横だと短すぎるので、見出し行の下端に
+                    全幅の細い帯で出す(1日あたり +5px。本人選択 2026-12-13)。order-last と basis-full で2段目に
+                    回し、負の余白で見出し行の左右と下の端まで伸ばす。
                     空き時間の数値は出さない(本人指定 2026-10-13。計画の機能はこの帯だけ)。 */}
-                <div className="hidden sm:block min-w-0 flex-1 px-4">
+                <div className="order-last basis-full grow min-w-0 -mx-2 mt-2 -mb-2 sm:order-none sm:basis-0 sm:m-0 sm:px-4">
                     <FreeTimeStrip analysis={analysis} nowMinutes={isToday ? nowMinutes : undefined} />
                 </div>
                 {/* 元に戻すボタンは幅を固定し、帯の右端をずらさない。 */}
