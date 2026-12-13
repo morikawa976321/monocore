@@ -173,7 +173,16 @@ export function formatResetsIn(resetsAt: string, nowMs: number): string {
     return `${Math.floor(hours / 24)}d${hours % 24}h`
 }
 
-/** 棒の幅(%)。100 を超える値や負の値は棒の端に収める(数字の方は元の値のまま出す)。 */
+/**
+ * 数字と棒の両方に出す整数の使用率。100 は使い切ったときだけにする: 99.51 を四捨五入で 100% と出すと、
+ * 棒に残りが見えて数字と食い違う(agy で実際に起きた 2026-12-13)。
+ */
+export function shownPercent(percent: number): number {
+    const rounded = Math.round(percent)
+    return percent < 100 ? Math.min(rounded, 99) : rounded
+}
+
+/** 棒の幅(%)。100 を超える値や負の値は棒の端に収める(数字の方は収めない)。 */
 export function barPercent(percent: number): number {
     return Math.min(100, Math.max(0, percent))
 }

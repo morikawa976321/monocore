@@ -11,6 +11,7 @@ import {
     elapsedPercent,
     formatAgo,
     formatResetsIn,
+    shownPercent,
     splitByReset,
     type UsageCardView,
     type UsageWindowView,
@@ -114,7 +115,7 @@ type UsageWindowProps = {
 };
 
 function UsageWindow({ item, nowMs, remaining }: UsageWindowProps) {
-    const shown = Math.round(item.percent);
+    const shown = shownPercent(item.percent);
     const elapsed = elapsedPercent(item.key, item.resetsAt, nowMs);
     return (
         // 狭い画面では棒を2行目に回して横幅いっぱいにする(1行に詰めると棒が短くて読めない)。
@@ -134,7 +135,7 @@ function UsageWindow({ item, nowMs, remaining }: UsageWindowProps) {
                 className="relative order-last h-6 min-w-0 basis-full sm:order-none sm:flex-1"
             >
                 <div className="absolute inset-x-0 top-1 h-4 overflow-hidden rounded-sm bg-neutral-300 dark:bg-neutral-700">
-                    <div className="h-full bg-neutral-500 dark:bg-neutral-400" style={{ width: `${barPercent(item.percent)}%` }} />
+                    <div className="h-full bg-neutral-500 dark:bg-neutral-400" style={{ width: `${barPercent(shown)}%` }} />
                 </div>
                 {elapsed !== null && (
                     <div

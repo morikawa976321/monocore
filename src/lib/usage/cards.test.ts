@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { UsageWindowListRow } from '@/src/lib/supabase/queries/usage-windows'
-import { barPercent, buildUsageCards, elapsedPercent, formatAgo, formatResetsIn, splitByReset, windowLengthMs } from './cards'
+import { barPercent, buildUsageCards, elapsedPercent, formatAgo, formatResetsIn, shownPercent, splitByReset, windowLengthMs } from './cards'
 
 const NOW = Date.parse('2026-12-10T09:00:00Z')
 const min = (n: number) => n * 60_000
@@ -37,6 +37,13 @@ describe('formatResetsIn', () => {
         expect(inMs(min(24 * 60 - 1))).toBe('23h59m')
         expect(inMs(min(24 * 60))).toBe('1d0h')
         expect(inMs(min(24 * 60 * 4 + 17 * 60 + 59))).toBe('4d17h')
+    })
+})
+
+describe('shownPercent', () => {
+    it('100 は使い切ったときだけ(99.x は 99)。ほかは四捨五入', () => {
+        expect([99.4, 99.51, 99.999, 100, 130.4].map(shownPercent)).toEqual([99, 99, 99, 100, 130])
+        expect([0, 0.4, 28.999999999999996, 42.5].map(shownPercent)).toEqual([0, 0, 29, 43])
     })
 })
 
