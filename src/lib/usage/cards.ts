@@ -13,8 +13,6 @@ export type UsageWindowView = {
     resetsAt: string | null
     /** 直前の窓の内訳(claude の Fable は 7d の一部)。画面は名前を弱く出す。 */
     breakdown?: boolean
-    /** 枠の中の2列のどちらに置くか。定義に無い窓は持たない(空いた所に順に置く)。 */
-    column?: Column
 }
 
 export type UsageSectionView = { heading: string | null; windows: UsageWindowView[] }
@@ -28,10 +26,7 @@ export type UsageCardView = {
     sections: UsageSectionView[]
 }
 
-/** 1 は左の列(5h と auto)、2 は右の列(週と API)。前の窓が欠けても列がずれないよう、並び順に頼らない。 */
-type Column = 1 | 2
-
-type SectionDefinition = { heading: string | null; windows: readonly (readonly [key: string, label: string, column: Column])[] }
+type SectionDefinition = { heading: string | null; windows: readonly (readonly [key: string, label: string])[] }
 
 type ServiceDefinition = {
     service: string
@@ -52,9 +47,9 @@ const SERVICES: readonly ServiceDefinition[] = [
             {
                 heading: null,
                 windows: [
-                    ['session_5h', '5h', 1],
-                    ['week_all', '7d', 2],
-                    ['week_fable', 'Fable', 2],
+                    ['session_5h', '5h'],
+                    ['week_all', '7d'],
+                    ['week_fable', 'Fable'],
                 ],
             },
         ],
@@ -66,15 +61,15 @@ const SERVICES: readonly ServiceDefinition[] = [
             {
                 heading: 'Gemini',
                 windows: [
-                    ['gemini_5h', '5h', 1],
-                    ['gemini_week', '7d', 2],
+                    ['gemini_5h', '5h'],
+                    ['gemini_week', '7d'],
                 ],
             },
             {
                 heading: 'Claude / GPT',
                 windows: [
-                    ['3p_5h', '5h', 1],
-                    ['3p_week', '7d', 2],
+                    ['3p_5h', '5h'],
+                    ['3p_week', '7d'],
                 ],
             },
         ],
@@ -86,8 +81,8 @@ const SERVICES: readonly ServiceDefinition[] = [
             {
                 heading: null,
                 windows: [
-                    ['month_auto', 'auto', 1],
-                    ['month_api', 'API', 2],
+                    ['month_auto', 'auto'],
+                    ['month_api', 'API'],
                 ],
             },
         ],
@@ -127,10 +122,11 @@ export function buildUsageCards(rows: readonly UsageWindowListRow[]): UsageCardV
         const built: UsageSectionView[] = sections
             .map((section) => ({
                 heading: section.heading,
-                windows: section.windows.flatMap(([key, label, column]) => {
+                windows: section.windows.flatMap(([key, label]) => {
                     const row = byKey.get(key)
-                    const breakdown = BREAKDOWN_KEYS.has(key)
-                    return row ? [{ key, label, percent: row.used_percent, resetsAt: row.resets_at, breakdown, column }] : []
+                    return row
+                        ? [{ key, label, percent: row.used_percent, resetsAt: row.resets_at, breakdown: BREAKDOWN_KEYS.has(key) }]
+                        : []
                 }),
             }))
             .filter((section) => section.windows.length > 0)
@@ -235,7 +231,7 @@ export function elapsedPercent(windowKey: string, resetsAt: string | null, nowMs
     return Math.min(100, Math.max(0, (1 - (end - nowMs) / length) * 100))
 }
 
-/** 同じリセット時刻が続く窓を1ブロックにまとめる(claude の週2つ、cursor の月2つ)。残り時間を先頭の窓にだけ出すため。 */
+/** 同じリセット時刻が続く窓を1ブロックにまとめる(claude の週2つ、cursor の月2つ)。行を詰めて並べ、残り時間は先頭の行にだけ出すため。 */
 export function splitByReset(windows: readonly UsageWindowView[]): UsageWindowView[][] {
     const blocks: UsageWindowView[][] = []
     for (const window of windows) {

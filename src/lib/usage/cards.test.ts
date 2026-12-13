@@ -99,13 +99,6 @@ describe('buildUsageCards', () => {
     })
 })
 
-describe('buildUsageCards の列', () => {
-    it('2列のどちらに置くかは窓ごとに決まり、前の窓が欠けてもずれない', () => {
-        const [claude] = buildUsageCards([row('claude', 'week_all'), row('claude', 'week_fable')])
-        expect(claude.sections[0].windows.map((w) => w.column)).toEqual([2, 2])
-    })
-})
-
 describe('windowLengthMs', () => {
     const HOUR = 3_600_000
     const DAY = 24 * HOUR
