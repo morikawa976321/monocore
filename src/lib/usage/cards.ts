@@ -11,8 +11,10 @@ export type UsageWindowView = {
     /** 使った割合(サービス側の定義次第で 0〜100 に収まらないことがある)。 */
     percent: number
     resetsAt: string | null
-    /** 直前の窓の内訳(claude の Fable は 7d の一部)。画面は名前を弱く出し、右の列に置く。 */
+    /** 直前の窓の内訳(claude の Fable は 7d の一部)。画面は名前を弱く出す。 */
     breakdown?: boolean
+    /** 枠の中の2列のどちらに置くか。定義に無い窓は持たない(空いた所に順に置く)。 */
+    column?: Column
 }
 
 export type UsageSectionView = { heading: string | null; windows: UsageWindowView[] }
@@ -26,7 +28,10 @@ export type UsageCardView = {
     sections: UsageSectionView[]
 }
 
-type SectionDefinition = { heading: string | null; windows: readonly (readonly [key: string, label: string])[] }
+/** 1 は左の列(5h と auto)、2 は右の列(週と API)。前の窓が欠けても列がずれないよう、並び順に頼らない。 */
+type Column = 1 | 2
+
+type SectionDefinition = { heading: string | null; windows: readonly (readonly [key: string, label: string, column: Column])[] }
 
 type ServiceDefinition = {
     service: string
@@ -47,9 +52,9 @@ const SERVICES: readonly ServiceDefinition[] = [
             {
                 heading: null,
                 windows: [
-                    ['session_5h', '5h'],
-                    ['week_all', '7d'],
-                    ['week_fable', 'Fable'],
+                    ['session_5h', '5h', 1],
+                    ['week_all', '7d', 2],
+                    ['week_fable', 'Fable', 2],
                 ],
             },
         ],
@@ -61,15 +66,15 @@ const SERVICES: readonly ServiceDefinition[] = [
             {
                 heading: 'Gemini',
                 windows: [
-                    ['gemini_5h', '5h'],
-                    ['gemini_week', '7d'],
+                    ['gemini_5h', '5h', 1],
+                    ['gemini_week', '7d', 2],
                 ],
             },
             {
                 heading: 'Claude / GPT',
                 windows: [
-                    ['3p_5h', '5h'],
-                    ['3p_week', '7d'],
+                    ['3p_5h', '5h', 1],
+                    ['3p_week', '7d', 2],
                 ],
             },
         ],
@@ -81,8 +86,8 @@ const SERVICES: readonly ServiceDefinition[] = [
             {
                 heading: null,
                 windows: [
-                    ['month_auto', 'auto'],
-                    ['month_api', 'API'],
+                    ['month_auto', 'auto', 1],
+                    ['month_api', 'API', 2],
                 ],
             },
         ],
@@ -122,11 +127,10 @@ export function buildUsageCards(rows: readonly UsageWindowListRow[]): UsageCardV
         const built: UsageSectionView[] = sections
             .map((section) => ({
                 heading: section.heading,
-                windows: section.windows.flatMap(([key, label]) => {
+                windows: section.windows.flatMap(([key, label, column]) => {
                     const row = byKey.get(key)
-                    return row
-                        ? [{ key, label, percent: row.used_percent, resetsAt: row.resets_at, breakdown: BREAKDOWN_KEYS.has(key) }]
-                        : []
+                    const breakdown = BREAKDOWN_KEYS.has(key)
+                    return row ? [{ key, label, percent: row.used_percent, resetsAt: row.resets_at, breakdown, column }] : []
                 }),
             }))
             .filter((section) => section.windows.length > 0)

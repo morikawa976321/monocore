@@ -99,6 +99,9 @@ function UsageService({ card, nowMs }: { card: UsageCardView; nowMs: number }) {
     );
 }
 
+/** 0 は定義に無い窓(列を指定しない)。 */
+const COLUMN_CLASS = ['', 'col-start-1', 'col-start-2'] as const;
+
 type UsageWindowProps = {
     item: UsageWindowView;
     nowMs: number;
@@ -109,9 +112,9 @@ function UsageWindow({ item, nowMs, remaining }: UsageWindowProps) {
     const shown = shownPercent(item.percent);
     const elapsed = elapsedPercent(item.key, item.resetsAt, nowMs);
     return (
-        // 列が狭い間は棒を2行目に回して列幅いっぱいにする(1行に詰めると棒が短くて読めない)。内訳は右の列(7d の下)に置く。
+        // 列が狭い間は棒を2行目に回して列幅いっぱいにする(1行に詰めると棒が短くて読めない)。
         <div
-            className={`flex min-w-0 flex-wrap content-start items-center gap-x-2 gap-y-1 tabular-nums lg:flex-nowrap lg:gap-x-4 ${item.breakdown ? 'col-start-2' : ''}`}
+            className={`flex min-w-0 flex-wrap content-start items-center gap-x-2 gap-y-1 tabular-nums lg:flex-nowrap lg:gap-x-4 ${COLUMN_CLASS[item.column ?? 0]}`}
         >
             <span
                 className={`shrink-0 lg:min-w-12 ${item.breakdown ? 'text-neutral-700 dark:text-neutral-300' : 'font-medium text-neutral-900 dark:text-neutral-50'}`}
