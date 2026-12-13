@@ -41,9 +41,12 @@ describe('formatResetsIn', () => {
 })
 
 describe('shownPercent', () => {
-    it('100 は使い切ったときだけ(99.x は 99)。ほかは四捨五入', () => {
-        expect([99.4, 99.51, 99.999, 100, 130.4].map(shownPercent)).toEqual([99, 99, 99, 100, 130])
-        expect([0, 0.4, 28.999999999999996, 42.5].map(shownPercent)).toEqual([0, 0, 29, 43])
+    it('切り捨て。100 は使い切ったときだけ', () => {
+        expect([0, 0.9, 42.5, 99.51, 99.999, 100, 130.4].map(shownPercent)).toEqual([0, 0, 42, 99, 99, 100, 130])
+    })
+
+    it('浮動小数の誤差で1少なくならない', () => {
+        expect(shownPercent((1 - 0.93) * 100)).toBe(7)
     })
 })
 

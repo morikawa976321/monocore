@@ -174,12 +174,11 @@ export function formatResetsIn(resetsAt: string, nowMs: number): string {
 }
 
 /**
- * 数字と棒の両方に出す整数の使用率。100 は使い切ったときだけにする: 99.51 を四捨五入で 100% と出すと、
- * 棒に残りが見えて数字と食い違う(agy で実際に起きた 2026-12-13)。
+ * 数字と棒の両方に出す整数の使用率。小数は切り捨てる(本人の指示 2026-12-13。四捨五入では 99.51 が 100% と出て、
+ * 棒に残りが見えていた)。1e-9 は浮動小数の誤差の分((1 - 0.93) * 100 は 7 にわずかに届かない)。
  */
 export function shownPercent(percent: number): number {
-    const rounded = Math.round(percent)
-    return percent < 100 ? Math.min(rounded, 99) : rounded
+    return Math.floor(percent + 1e-9)
 }
 
 /** 棒の幅(%)。100 を超える値や負の値は棒の端に収める(数字の方は収めない)。 */
