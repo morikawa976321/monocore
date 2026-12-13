@@ -90,11 +90,11 @@ function UsageService({ card, nowMs }: { card: UsageCardView; nowMs: number }) {
     );
 }
 
-/** 同じリセット時刻の窓のまとまり。行を詰めて縦線をそろえ、残り時間は先頭の行にだけ出す(claude の週、cursor の月)。 */
+/** 同じリセット時刻の窓のまとまり。行の間隔を他より狭くして縦線をそろえ、残り時間は先頭の行にだけ出す(claude の週、cursor の月)。 */
 function UsageBlock({ block, nowMs }: { block: UsageWindowView[]; nowMs: number }) {
     const resetsAt = block[0].resetsAt;
     return (
-        <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-4">
             {block.map((item, index) => (
                 <UsageWindow
                     key={item.key}
