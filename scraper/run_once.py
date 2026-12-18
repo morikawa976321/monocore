@@ -17,6 +17,7 @@ import sys
 import time
 from datetime import datetime, timezone
 
+import health
 from config import load_config
 from fetch_rss import collect_new_rss_articles
 from log_config import get_logger
@@ -164,11 +165,16 @@ def main(argv=None):
         run_once(store, config, storage)
     except StoreError as e:
         logger.error("%s", e)
+        health.record_failure("news", e)
         return 1
     except Exception as e:
         logger.error("巡回に失敗しました: %s: %s", type(e).__name__, e)
+        # 通知に出す理由は型名だけ(文面には接続先のホスト名などが入る。ログにだけ残す)。
+        health.record_failure("news", type(e).__name__)
         return 1
 
+    # --dry-run と --backfill は上の try の中で return しているので、生存の記録には数えない。
+    health.record_success("news")
     return 0
 
 

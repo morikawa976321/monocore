@@ -58,6 +58,44 @@ def test_store_failure_on_one_source_still_lets_the_next_run():
     assert store.failures == []  # 保存できなかった回は、同じ DB への失敗の記録も試みない
 
 
+def test_each_source_reports_its_result_for_the_health_record():
+    store = FakeStore(fail_upsert_for=("agy",))
+    results = []
+    sources = (
+        ("claude", ok("claude")),
+        ("agy", ok("agy")),
+        ("cursor", raises(SourceError("auth_expired", "ログインが失効"))),
+    )
+    run_collect(store, NOW, sources, record=lambda service, error: results.append((service, error)))
+    assert results == [
+        ("claude", None),
+        ("agy", "保存に失敗: HTTP 500"),
+        ("cursor", "auth_expired: ログインが失効"),
+    ]
+
+
+def test_unexpected_exception_reports_only_its_type_to_the_health_record():
+    results = []
+    run_collect(FakeStore(), NOW, (("claude", raises(RuntimeError("boom with Bearer eyJ-secret"))),), record=lambda s, e: results.append(e))
+    assert results == ["想定外の失敗: RuntimeError"]
+
+
+def test_a_failure_is_reported_even_when_the_failure_cannot_be_written_to_the_db():
+    class DeadStore(FakeStore):
+        def mark_failed(self, service, code, now_iso):
+            raise StoreError("HTTP 503")
+
+    results = []
+    run_collect(DeadStore(), NOW, (("claude", raises(SourceError("unavailable", "x"))),), record=lambda s, e: results.append((s, e)))
+    assert results == [("claude", "unavailable: x")]
+
+
+def test_dry_run_does_not_report_to_the_health_record():
+    results = []
+    run_collect(None, NOW, (("claude", ok("claude")), ("agy", raises(SourceError("unavailable", "x")))), dry_run=True, record=lambda s, e: results.append(s))
+    assert results == []
+
+
 def test_dry_run_touches_nothing():
     store = FakeStore()
     failed = run_collect(store, NOW, (("claude", ok("claude")), ("agy", raises(SourceError("unavailable", "x")))), dry_run=True)

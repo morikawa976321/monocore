@@ -23,6 +23,7 @@ import tempfile
 import webbrowser
 from datetime import datetime, timezone
 
+import health
 from log_config import get_logger
 from store import StoreError, load_env_config
 from usage_cursor import (
@@ -132,8 +133,20 @@ def collect_cursor(now, token_file=None, session=None):
 SOURCES = (("claude", collect_claude), ("agy", collect_agy), ("cursor", collect_cursor))
 
 
-def run_collect(store, now, sources=SOURCES, dry_run=False):
-    """各ソースを独立に取って書く。失敗したソースの名前のリストを返す。"""
+def record_health(service, error=None):
+    """ソース1つの回の結果を生存記録(health.py)へ書く。error が None なら成功。"""
+    if error is None:
+        health.record_success(f"usage-{service}")
+    else:
+        health.record_failure(f"usage-{service}", error)
+
+
+def run_collect(store, now, sources=SOURCES, dry_run=False, record=None):
+    """各ソースを独立に取って書く。失敗したソースの名前のリストを返す。
+
+    record(service, error) は回の結果の通知先(health.py の生存記録)。error は失敗の短い理由で、成功なら None。
+    dry_run では呼ばない(書き込みをしない回を成功とは数えない)。
+    """
     now_iso = now.strftime("%Y-%m-%dT%H:%M:%SZ")
     failed = []
     for service, collect in sources:
@@ -143,10 +156,12 @@ def run_collect(store, now, sources=SOURCES, dry_run=False):
             logger.warning("%s: 取得に失敗しました (%s): %s", service, e.code, e)
             failed.append(service)
             code = e.code
+            reason = f"{e.code}: {e}"
         except Exception as e:  # 想定外でも他のソースは続ける。文面はログにだけ(トークンは持たない設計)。
             logger.error("%s: 想定外の失敗: %s", service, type(e).__name__)
             failed.append(service)
             code = "error"
+            reason = f"想定外の失敗: {type(e).__name__}"
         else:
             if dry_run:
                 for row in rows:
@@ -158,15 +173,29 @@ def run_collect(store, now, sources=SOURCES, dry_run=False):
                 # DB に書けなかった。他のソースは続ける(失敗の記録も同じ DB なので試みない)。
                 logger.error("%s: 保存に失敗しました: %s", service, e)
                 failed.append(service)
+                if record:
+                    record(service, f"保存に失敗: {e}")
                 continue
             logger.info("%s: %d 窓を保存しました", service, len(rows))
+            if record:
+                record(service, None)
             continue
         if not dry_run:
+            if record:
+                record(service, reason)
             try:
                 store.mark_failed(service, code, now_iso)
             except StoreError as e:
                 logger.error("%s: 失敗の記録にも失敗しました: %s", service, e)
     return failed
+
+
+def record_all_failed(reason, dry_run):
+    """収集の外側(接続設定・想定外の例外)で落ちた回。全ソースに失敗を書く(最後の成功の時刻は health.py が残す)。"""
+    if dry_run:
+        return
+    for service, _ in SOURCES:
+        record_health(service, reason)
 
 
 def cursor_login(minutes, probe, token_file=None, open_browser=True):
@@ -210,12 +239,14 @@ def main(argv=None):
         if not args.dry_run:
             url, service_key = load_env_config(args.env)
             store = UsageStore(url, service_key)
-        failed = run_collect(store, datetime.now(timezone.utc), dry_run=args.dry_run)
+        failed = run_collect(store, datetime.now(timezone.utc), dry_run=args.dry_run, record=None if args.dry_run else record_health)
     except StoreError as e:
         logger.error("%s", e)
+        record_all_failed(str(e), args.dry_run)
         return 1
     except Exception as e:
         logger.error("利用枠の収集に失敗しました: %s", type(e).__name__)
+        record_all_failed(f"収集に失敗: {type(e).__name__}", args.dry_run)
         return 1
     return 1 if failed else 0
 

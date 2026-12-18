@@ -41,6 +41,7 @@ yarn-error.log*
 # scraper (Python)
 /scraper/.venv/
 /scraper/logs/
+/scraper/state/
 __pycache__/
 .pytest_cache/
 
