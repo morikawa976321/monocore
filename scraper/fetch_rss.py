@@ -140,12 +140,34 @@ def get_article_image(entry):
     return ""
 
 
-def collect_new_rss_articles(rss_url, source_name, existing_links, blacklist=None):
+def feed_problem(feed):
+    """フィードを取れなかった理由（短い語）。記事が1件以上あれば取れているので None。
+
+    feedparser は通信失敗・HTTP エラー・HTML の返却でも例外を投げず、entries が空のまま返す
+    （2026-12-19 に実測。DNS 失敗は bozo_exception=URLError、HTML は SAXParseException）。
+    つまり entries が空かどうかが「取れたか」の唯一の目印で、理由は bozo_exception か HTTP 状態から拾う。
+    通知に出る文なので、URL やホスト名は入れない（型名と状態コードだけ）。
+    """
+    if feed.entries:
+        return None
+    exc = feed.get("bozo_exception")
+    if exc is not None:
+        return type(exc).__name__
+    status = feed.get("status")
+    if isinstance(status, int) and status >= 400:
+        return f"HTTP {status}"
+    return "記事が0件"
+
+
+def collect_new_rss_articles(rss_url, source_name, existing_links, blacklist=None, report=None):
     """
     RSSフィードを取得し、既存リンクにない新しい記事をリストとして返す。
     ファイルI/Oは行わない。
 
     blacklist は {"prefixes": [...], "categories": {...}}（両方省略可）。
+    report は、フィードを取れたかを知らせる関数。1回の呼び出しにつき1度だけ、
+    取れていれば report(None)、取れなければ report("短い理由") を呼ぶ。
+    「新着が無い」は取れている（RSS は最新の数十件を常に載せる）。
     """
     blacklist = blacklist or {}
     blacklist_prefixes = blacklist.get("prefixes") or []
@@ -154,10 +176,15 @@ def collect_new_rss_articles(rss_url, source_name, existing_links, blacklist=Non
     )
 
     new_articles = []
+    reported = False
 
     try:
         feed = feedparser.parse(rss_url)
-        if not feed.entries:
+        problem = feed_problem(feed)
+        if report:
+            report(problem)
+            reported = True
+        if problem:
             return new_articles
 
         for entry in feed.entries:
@@ -202,6 +229,8 @@ def collect_new_rss_articles(rss_url, source_name, existing_links, blacklist=Non
 
     except Exception as e:
         logger.error("Failed to collect RSS articles from %s (%s): %s", rss_url, source_name, e)
+        if report and not reported:
+            report(type(e).__name__)
 
     return new_articles
 

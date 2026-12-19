@@ -16,6 +16,7 @@ import gc
 import sys
 import time
 from datetime import datetime, timezone
+from functools import partial
 
 import health
 from config import load_config
@@ -32,11 +33,12 @@ SLEEP_BETWEEN_SITES_SECONDS = 2
 BACKFILL_SLEEP_SECONDS = 0.3
 
 
-def collect_all(config, existing_links, sleep_seconds=SLEEP_BETWEEN_SITES_SECONDS):
+def collect_all(config, existing_links, sleep_seconds=SLEEP_BETWEEN_SITES_SECONDS, feed_results=None):
     """全サイトを巡回して新着記事を集める。
 
     existing_links は collect_new_rss_articles が巡回中に更新するので、
     同じ記事が複数サイトに出ても1度しか積まれない。
+    feed_results(dict)を渡すと、サイトごとの結果(None=記事を取れた / 短い理由)を書き込む。
     """
     target_sites = config.get("rss_sites", {})
     blacklist = {
@@ -49,8 +51,11 @@ def collect_all(config, existing_links, sleep_seconds=SLEEP_BETWEEN_SITES_SECOND
         if not feed_url:
             continue
 
+        report = None
+        if feed_results is not None:
+            report = partial(feed_results.__setitem__, site_name)
         all_new_articles.extend(
-            collect_new_rss_articles(feed_url, site_name, existing_links, blacklist)
+            collect_new_rss_articles(feed_url, site_name, existing_links, blacklist, report=report)
         )
 
         gc.collect()
@@ -69,8 +74,14 @@ def run_once(store, config, storage=None):
     existing_links = store.fetch_existing_links()
     logger.info("Existing links: %d", len(existing_links))
 
-    new_articles = collect_all(config, existing_links)
+    feed_results = {}
+    new_articles = collect_all(config, existing_links, feed_results=feed_results)
     logger.info("New articles: %d", len(new_articles))
+    # 巡回の結果は、この先の保存が失敗しても残す(サイトは取れていた)。
+    health.record_feeds(feed_results)
+    for site_name, problem in feed_results.items():
+        if problem:
+            logger.warning("サイトの記事を取れませんでした: %s (%s)", site_name, problem)
 
     if storage is not None:
         made = attach_thumbnails(storage, new_articles)

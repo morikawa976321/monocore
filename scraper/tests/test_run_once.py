@@ -4,10 +4,13 @@ JSONL 時代の tests/test_scheduler_runner.py の後継。旧テストは load_
 record_rss_articles（ファイル書き込み）を見ていたが、両方とも保存先の変更で消えた。
 """
 
+import json
+from pathlib import Path
 from unittest.mock import patch
 
 import pytest
 
+import health
 import run_once as run_once_module
 from run_once import collect_all, run_once
 
@@ -97,7 +100,7 @@ def test_run_once_wires_links_blacklist_and_store():
     calls = []
 
     # 引数は名前で受ける（位置の添字で読むと、呼び出し形を変えただけで壊れる）。
-    def fake_collect(rss_url, source_name, existing_links, blacklist=None):
+    def fake_collect(rss_url, source_name, existing_links, blacklist=None, report=None):
         calls.append({"existing_links": set(existing_links), "blacklist": blacklist})
         return [article(rss_url.replace("/feed", "/1"))]
 
@@ -112,6 +115,59 @@ def test_run_once_wires_links_blacklist_and_store():
     assert {a["link"] for a in store.upserted} == {"https://a.test/1", "https://b.test/1"}
     assert result["upserted"] == 2
     assert result["deleted"] == 2
+
+
+def test_run_once_records_each_site_result_and_still_succeeds_when_one_site_fails():
+    """サイトが1つ読めなくても巡回は成功のまま(他のサイトの記事は保存する)。ただし結果は記録する。"""
+    store = FakeStore()
+
+    def fake_collect(rss_url, source_name, existing_links, blacklist=None, report=None):
+        if "a.test" in rss_url:
+            report("URLError")
+            return []
+        report(None)
+        return [article("https://b.test/1")]
+
+    with patch.object(run_once_module, "collect_new_rss_articles", side_effect=fake_collect):
+        result = run_once(store, CONFIG)
+
+    assert result["upserted"] == 1
+    feeds = json.loads((Path(health.STATE_DIR) / "health-feeds.json").read_text(encoding="utf-8"))["feeds"]
+    assert set(feeds) == {"A", "B"}
+    assert feeds["A"]["last_error"] == "URLError" and "last_success" not in feeds["A"]
+    assert list(feeds["B"]) == ["last_success"]
+
+
+def test_run_once_records_the_sites_even_when_saving_fails_afterwards():
+    """保存が失敗しても、サイトは取れていた。その結果は残す(次の回まで古く見えないように)。"""
+
+    class BrokenStore(FakeStore):
+        def upsert_articles(self, articles):
+            raise RuntimeError("boom")
+
+    def fake_collect(rss_url, source_name, existing_links, blacklist=None, report=None):
+        report(None)
+        return []
+
+    with patch.object(run_once_module, "collect_new_rss_articles", side_effect=fake_collect):
+        with pytest.raises(RuntimeError):
+            run_once(BrokenStore(), CONFIG)
+
+    assert (Path(health.STATE_DIR) / "health-feeds.json").exists()
+
+
+def test_collect_all_without_feed_results_reports_nothing():
+    """--dry-run の経路(feed_results を渡さない)は、結果を集めない。"""
+    seen = []
+
+    def fake_collect(rss_url, source_name, existing_links, blacklist=None, report=None):
+        seen.append(report)
+        return []
+
+    with patch.object(run_once_module, "collect_new_rss_articles", side_effect=fake_collect):
+        collect_all(CONFIG, set(), sleep_seconds=0)
+
+    assert seen == [None, None]
 
 
 def test_run_once_still_deletes_when_nothing_new():
@@ -129,7 +185,7 @@ def test_collect_all_shares_one_link_set_across_sites():
     """同じ記事が複数サイトに出ても1度しか積まれないこと（集合を巡回中に更新するため）。"""
     seen = set()
 
-    def fake_collect(rss_url, source_name, existing_links, blacklist=None):
+    def fake_collect(rss_url, source_name, existing_links, blacklist=None, report=None):
         if "a.test" in rss_url:
             existing_links.add("https://dup.test/1")
             return [article("https://dup.test/1")]

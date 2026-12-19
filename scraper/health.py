@@ -26,9 +26,18 @@
   記録の書き込みに失敗しても(ディスク満杯・権限)例外は外へ出さず、ログに警告するだけ。見張りのために
   収集を止めない。記録が書けなければ検査は「古い」と判定して通知するので、黙って壊れることはない。
 
+■ フィード(サイト)単位の記録
+  巡回の1回は、6サイトのうち5つが読めなくても「成功」になる(fetch_rss.py は失敗したサイトを飛ばして次へ進む)。
+  そこでニュースの巡回は、サイトごとに「最後に記事を取れた時刻」を health-feeds.json へ書く(1回の巡回の終わりに
+  1回だけ。書くのはニュースの巡回だけなので競合しない)。取れた = フィードに記事が1件以上あった(新着かどうかは
+  問わない。RSS は最新の数十件を常に載せるので、更新の少ないサイトでも「取れた」は毎回立つ)。
+  feedparser は通信失敗・404・HTML の返却でも例外を投げず、記事0件で返す(2026-12-19 に実測: DNS 失敗は URLError、
+  HTML は SAXParseException。記事が0件のサイトも「取れていない」に数える)。このため、これまでは失敗がログにも残らなかった。
+  古さの判定はジョブと同じ(STALE_HOURS)。ニュースのジョブ自体が止まっているときは、全サイトが同じ理由で古く
+  なるので、サイト別の行は出さない(ジョブの行だけ出す)。
+
 ■ この検査が見ないもの(残る穴)
-  - 1つのフィード(サイト)だけが読めなくなる壊れ方。fetch_rss.py はフィード単位の失敗を警告して次へ進むので、
-    巡回の1回は成功のまま。
+  - サイトが「記事を返すが中身が壊れている」(古い記事を返し続ける・別のページへ転送される)壊れ方。
   - PC が止まっている間。ops-daily も走らないので何も出ない(止まっている間は正常と区別できない)。
   - ops-daily 自体が止まったままのとき。
 """
@@ -53,6 +62,7 @@ JOBS = (
     ("usage-agy", "利用枠(agy)"),
     ("usage-cursor", "利用枠(cursor)"),
 )
+FEEDS_JOB = "feeds"  # フィード別の記録(health-feeds.json)。ジョブではなく、ニュースの巡回の内訳
 STALE_HOURS = 24
 ERROR_MAX_CHARS = 160
 _TIME_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
@@ -135,31 +145,87 @@ def record_failure(job, message, now=None, state_dir=None):
     _write(job, data, state_dir)
 
 
+def record_feeds(results, now=None, state_dir=None):
+    """ニュースの巡回1回ぶんの、サイトごとの結果。results は {サイト名: None(記事を取れた) か 短い理由}。
+
+    失敗したサイトは最後の成功の時刻を残す。今回の巡回に出てこないサイト(設定から外した)の記録は消える。
+    """
+    try:
+        previous = (_read(FEEDS_JOB, state_dir) or {}).get("feeds")
+    except ValueError:
+        previous = None
+    if not isinstance(previous, dict):
+        previous = {}
+    stamp = _stamp(_now(now))
+    feeds = {}
+    for name, error in results.items():
+        if error is None:
+            feeds[name] = {"last_success": stamp}
+            continue
+        feeds[name] = {"last_failure": stamp, "last_error": _short(error)}
+        old = previous.get(name)
+        if isinstance(old, dict) and _parse(old.get("last_success")):
+            feeds[name]["last_success"] = old["last_success"]
+    _write(FEEDS_JOB, {"feeds": feeds}, state_dir)
+
+
+def _stale_problem(label, data, now, stale_hours):
+    """1件(ジョブか、1サイト)の記録 data が古ければ、その文。そうでなければ None。"""
+    last_success = _parse(data.get("last_success"))
+    last_failure = _parse(data.get("last_failure"))
+    reason = ""
+    if data.get("last_error") and last_failure and (last_success is None or last_failure >= last_success):
+        reason = f"。直近の失敗: {data['last_error']}"
+    if last_success is None:
+        return f"{label}: 成功の記録が無い{reason}"
+    hours = (now - last_success).total_seconds() / 3600
+    if hours >= stale_hours:
+        when = last_success.astimezone().strftime("%m-%d %H:%M")
+        return f"{label}: {int(hours)} 時間成功していない(最後の成功 {when}){reason}"
+    return None
+
+
+def _feed_problems(now, state_dir, stale_hours):
+    try:
+        data = _read(FEEDS_JOB, state_dir)
+    except ValueError:
+        return [f"ニュースのサイト別の記録が読めない(scraper/state/health-{FEEDS_JOB}.json)"]
+    if data is None:
+        return ["ニュースのサイト別の記録が無い(巡回がサイトごとの結果を書けていない)"]
+    feeds = data.get("feeds")
+    if not isinstance(feeds, dict):
+        return [f"ニュースのサイト別の記録が読めない(scraper/state/health-{FEEDS_JOB}.json)"]
+    problems = []
+    for name, entry in feeds.items():
+        problem = _stale_problem(f"サイト「{name}」", entry if isinstance(entry, dict) else {}, now, stale_hours)
+        if problem:
+            problems.append(problem)
+    return problems
+
+
+def _job_problem(job, label, now, state_dir, stale_hours):
+    try:
+        data = _read(job, state_dir)
+    except ValueError:
+        return f"{label}: 生存記録が読めない(scraper/state/health-{job}.json)"
+    if data is None:
+        return f"{label}: 生存記録が無い(収集が一度も成功していない、または動いていない)"
+    return _stale_problem(label, data, now, stale_hours)
+
+
 def find_problems(now=None, state_dir=None, stale_hours=STALE_HOURS):
-    """止まっているジョブの文のリスト(問題が無ければ空)。"""
+    """止まっているジョブ・サイトの文のリスト(問題が無ければ空)。"""
     now = _now(now)
     problems = []
+    news_stopped = False
     for job, label in JOBS:
-        try:
-            data = _read(job, state_dir)
-        except ValueError:
-            problems.append(f"{label}: 生存記録が読めない(scraper/state/health-{job}.json)")
-            continue
-        if data is None:
-            problems.append(f"{label}: 生存記録が無い(収集が一度も成功していない、または動いていない)")
-            continue
-        last_success = _parse(data.get("last_success"))
-        last_failure = _parse(data.get("last_failure"))
-        reason = ""
-        if data.get("last_error") and last_failure and (last_success is None or last_failure >= last_success):
-            reason = f"。直近の失敗: {data['last_error']}"
-        if last_success is None:
-            problems.append(f"{label}: 成功の記録が無い{reason}")
-            continue
-        hours = (now - last_success).total_seconds() / 3600
-        if hours >= stale_hours:
-            when = last_success.astimezone().strftime("%m-%d %H:%M")
-            problems.append(f"{label}: {int(hours)} 時間成功していない(最後の成功 {when}){reason}")
+        problem = _job_problem(job, label, now, state_dir, stale_hours)
+        if problem:
+            problems.append(problem)
+            news_stopped = news_stopped or job == "news"
+    # ニュースのジョブ自体が止まっているなら、サイト別の記録も同じ理由で古い。重ねて出さない。
+    if not news_stopped:
+        problems.extend(_feed_problems(now, state_dir, stale_hours))
     return problems
 
 
