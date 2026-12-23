@@ -109,7 +109,7 @@ AGENTS.md と README-design.md の規則のうち機械で判定できるもの�
 ## Development Philosophy
 
 1. **Schedules-centered Personal OS**  
-   予定（Schedules）を主画面とする。Inbox は予定ページ上の補助パネルであり、対等な独立ルートではない。Reports は専用ルートを持つ。
+   予定（Schedules）を主画面とする。Inbox は予定ページ上の補助パネルであり、対等な独立ルートではない。
 2. **Form follows function / Cognitive Load Minimization**  
    装飾的なアニメーションは排し、情報密度と操作スピードを最大化する。認知負荷の最小化を優先する。
 3. **Focus on App Logic**  
@@ -126,7 +126,7 @@ AGENTS.md と README-design.md の規則のうち機械で判定できるもの�
 - **データ:** `src/lib/supabase/queries/` に集約（例: `schedules.ts`, `inboxes.ts`）。`page.tsx` で `supabase.from(...)` を直接書かない
 - **状態:** `src/hooks/`
 - **型:** `src/types/database.types.ts`（Supabase 生成型）を使う。`any` は避ける
-- **認証ゲート:** サーバーの門番は無い（静的ファイルを返すだけ）。`src/components/auth/AuthGate.tsx` がブラウザ側で、全画面について未ログインを `/login` へ送る。HTML にデータは無く、データは RLS で守られたブラウザからの直接取得なので、未ログインで画面の枠が見えても読めるものは無い。**ブラウザに置いたデータ（localStorage のレポート本文など）をゲートの確認より先に出す画面は、自分で `getSession` を確かめてから出す**（`/reports/[slug]`）。`/auth/callback` はゲートの対象外（コードの交換が終わるまでセッションが無いため）。理由と経緯は `docs/decisions.md`
+- **認証ゲート:** サーバーの門番は無い（静的ファイルを返すだけ）。`src/components/auth/AuthGate.tsx` がブラウザ側で、全画面について未ログインを `/login` へ送る。HTML にデータは無く、データは RLS で守られたブラウザからの直接取得なので、未ログインで画面の枠が見えても読めるものは無い。**ブラウザに置いたデータ（localStorage の本文など）をゲートの確認より先に出す画面は、自分で `getSession` を確かめてから出す**（2026-12-23 に廃止した `/reports/[slug]` がそうだった）。`/auth/callback` はゲートの対象外（コードの交換が終わるまでセッションが無いため）。理由と経緯は `docs/decisions.md`
 - **`scraper/` だけ Python**（RSS 収集。フロントのビルドには含まれない）。`requirements.txt` をリポジトリのルートに置かないこと — ルートの `requirements.txt` と `api/*.py` は Vercel の Python ランタイム自動検出の対象になる
 
 詳細は `docs/directory_structure.md` を参照。
