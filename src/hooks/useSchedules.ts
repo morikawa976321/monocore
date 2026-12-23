@@ -307,7 +307,7 @@ export function useSchedules(
                 initialDoneRef.current = true;
                 setIsInitialSyncing(false);
             });
-        // eslint-disable-next-line react-hooks/exhaustive-deps
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- 初回の読み込みはマウント時の1回だけ行う
     }, []);
 
     /**
@@ -469,7 +469,7 @@ export function useSchedules(
     useEffect(() => {
         if (!todayStr || entries.length === 0) return;
         scrollToToday();
-        // eslint-disable-next-line react-hooks/exhaustive-deps
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- todayStr が決まったときだけ今日へ寄せる(entries の変化では動かさない)
     }, [todayStr]);
 
     useLayoutEffect(() => {

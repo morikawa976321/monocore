@@ -160,7 +160,7 @@ monocore は AI 活用基盤（context-engine）の**人間向け窓口**であ�
 
 ### マイグレーション状態の確認
 
-対象を指定しないとローカルを見ます。本番と比べるときは `--remote` を付けます。
+本番に当てるコマンドには `--remote` を付けます(付けないとローカルへ当たる。docs/database.md §3)。
 
 ```bash
 npx supabase migration list --remote
@@ -176,7 +176,7 @@ npx supabase migration up
 
 #### リモート（本番・ステージング）
 
-`--remote` が無いとローカルへ当たります。先に `--dry-run` で差分を見ます。
+先に `--dry-run` で差分を見ます。
 
 ```bash
 npx supabase db push --remote --dry-run
@@ -241,10 +241,4 @@ npx supabase db reset
 
 ### コミットメッセージのプレフィックス
 
-| プレフィックス | 内容 | 例 |
-| :--- | :--- | :--- |
-| **feat:** | 新機能・仕様変更 | `feat: add infinite scroll to schedules` |
-| **fix:** | バグ修正 | `fix: preserve session cookies on auth redirect` |
-| **refactor:** | 挙動を変えない整理 | `refactor: extract schedule text-format helpers` |
-| **docs:** | ドキュメント | `docs: align README with current stack` |
-| **chore:** | 設定・雑用 | `chore: update dependencies` |
+`feat:`・`fix:`・`refactor:`・`docs:`・`chore:`・`test:` のどれかで始める。強制するフックは無く、履歴が正(`git log`)。

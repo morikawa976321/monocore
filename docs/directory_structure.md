@@ -111,7 +111,7 @@ UIを構成するパーツです。機能ごとにサブフォルダを作りま
 
 ## 5. 開発フロー：新しい機能（例：メモ機能）を追加する手順
 
-1. **Database**: Supabaseのダッシュボード等で `notes` テーブルを作成。
+1. **Database**: `supabase/migrations/` に migration を足して `notes` テーブルを作成(docs/database.md §3)。
 2. **Types**: `npx supabase gen types` 等で `src/types/database.types.ts` を更新（生成物で丸ごと上書きせず diff を取って手で入れる。理由は `docs/database.md` §4）。
 3. **Queries**: `src/lib/supabase/queries/notes.ts` を作り、データ取得・保存関数を実装。
 4. **Components**: `src/components/notes/` 内に表示用パーツを作成。
@@ -135,4 +135,4 @@ UIを構成するパーツです。機能ごとにサブフォルダを作りま
 
 * **関数は関数宣言で統一する**
     * エクスポートする関数・React コンポーネントは `export function name() { }` / `export async function name() { }` を使う。`export const name = () => { }` のアロー関数は使わない（ESLint の `monocore/exported-function-declarations` が止める）。
-    * 理由：React / Next.js の公式ドキュメントと表記を揃えやすく、スタックトレースで名前が明確に出る。定数・設定（`metadata`、`config` など）は従来どおり `export const` でよい。コールバックや非エクスポートの短い関数ではアロー関数を使ってよい。
+    * 理由：React の公式ドキュメントと表記を揃えやすく、スタックトレースで名前が明確に出る。定数・設定（`metadata`、`config` など）は従来どおり `export const` でよい。コールバックや非エクスポートの短い関数ではアロー関数を使ってよい。

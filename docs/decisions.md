@@ -223,7 +223,7 @@ AI が決めたこと(本人の採否は未確認):
 
 - 動機は本人の発言。
   > リアクトもNext.jsも依存が多くてそれらの変更や脆弱性の影響を受けやすい。
-- 構成・実測・手順は `docs/spa-migration.md`。実行時の依存 66 → 19、`npm audit` 6 → 0(移行案を作った時点の実測)。サーバーは静的ファイルを返すだけで、プロキシも関数も無い。
+- 実測・決定・結果は `docs/spa-migration.md`。実行時の依存 66 → 19、`npm audit` 6 → 0(移行案を作った時点の実測)。サーバーは静的ファイルを返すだけで、プロキシも関数も無い。
 - 決まったこと(本人): セッションの保存先が Cookie から localStorage に変わるので全端末で1回再ログインになるのを受け入れる(「再ログインはするからいい」)。ルーターは自作(History API。「自作でよい」)。天気の地点はテーブル `weather_locations`(将来、複数地点を切り替えたいため)。
 - 認証ゲートは `AuthGate`(ブラウザ側)に一本化した。サーバーの門番が無いので、ブラウザに置いたデータを確認より先に出す画面は自分で `getSession` を確かめてから出す(`/reports/[slug]`。以前はこれがプロキシに残した理由だった)。`SIGNED_OUT` でレポートの本文と天気の手元の写しを消す。`/auth/callback` は SPA のルートで、ゲートの対象外(交換が終わるまでセッションが無い)。コードの交換は 1 か所・1 回だけ(`detectSessionInUrl: false`)。
 - 確かめたこと(ローカル。ローカル Supabase + dev サーバーと、`vite build` + `vite preview`): 全画面の遷移が再読み込み無しで動く。Magic Link のコード交換(PKCE の verifier が localStorage にある状態で `/auth/callback?code=` → `/`)。無効なコードは `/login?error=invalid_or_expired_link`。未ログインで `/reports/<slug>` を開いても、保存済みの本文は一度も描画されず `/login` へ移る(MutationObserver で確認)。開発用の自動ログイン(`import.meta.env.DEV` の中だけ)はビルドに入らない(`dist` に `local-dev-password`・`dev@localhost`・`DEV_AUTH` が無い)。ローカル Supabase は redirect の許可が `127.0.0.1` だけなので、メールのリンクの redirect は `localhost` に戻らない。そのため、メールのリンクの verify の応答の `Location` からコードを取り、`localhost` の callback に渡して確かめた(origin が許可されている Preview・本番では普通に戻る)。
