@@ -24,7 +24,7 @@
 - クエリ文字列に timestamptz を素で埋めると `+00:00` の `+` が空白にデコードされ `22007`。`updated_at` を条件にした CAS(楽観ロック)の PATCH がこれで全滅する。URL エンコードするか `Z` 表記にする。コードレビューでは見つからず、実行して初めて出た(2026-07-17)。
 - 1レスポンスは `max_rows=1000` で切れる。ページングしないと黙って欠ける。
 - **Supabase の既定の権限は、新しい表の anon と authenticated に ALL を付ける。** 書き込みのポリシーが無い RLS だけに頼ると、authenticated の UPDATE / DELETE は権限エラーにならず**黙って 0 行**になる(DB テストで実測、`usage_windows`、2026-12-10)。読むだけの表は `REVOKE ALL ... FROM PUBLIC, anon, authenticated` のあと `GRANT SELECT ... TO authenticated`、書くのは `GRANT ... TO service_role` にして、権限の層でも拒否する(`supabase/migrations/20261210120000_add_usage_windows.sql`、`supabase/db-tests/usage-windows.db.test.ts`)。
-- **anon は public の全表の権限を持たない**(`supabase/migrations/20261210130000_revoke_anon_table_privileges.sql`、2026-12-10)。本番の6表(`articles`・`inboxes`・`inbox_revisions`・`reports`・`schedules`・`schedule_day_revisions`)に、既定の権限で付いた anon の INSERT・SELECT が残っていたのを外した(`has_table_privilege` で実測。RLS は全表で有効でポリシーも anon を通さなかったので穴ではなかったが、守りが RLS の1層だけだった)。本番へ適用した後(2026-12-11)、anon が権限を持つ表が0件で、authenticated と service_role は全13表で権限が残っていることを `has_table_privilege` で確認した。新しい表には既定の権限でまた anon の ALL が付くので、`supabase/db-tests/anon-privileges.db.test.ts` が `has_table_privilege` で全表を調べ、REVOKE を忘れた migration を push 前に落とす。anon に権限を持たせたい表を意図して作るときは、そのテストの `ANON_ALLOWED` に足す。
+- **anon は public の全表の権限を持たない**(`supabase/migrations/20261210130000_revoke_anon_table_privileges.sql`、2026-12-10)。本番の6表(`articles`・`inboxes`・`inbox_revisions`・`reports`(2026-12-23 に廃止)・`schedules`・`schedule_day_revisions`)に、既定の権限で付いた anon の INSERT・SELECT が残っていたのを外した(`has_table_privilege` で実測。RLS は全表で有効でポリシーも anon を通さなかったので穴ではなかったが、守りが RLS の1層だけだった)。本番へ適用した後(2026-12-11)、anon が権限を持つ表が0件で、authenticated と service_role は全13表で権限が残っていることを `has_table_privilege` で確認した。新しい表には既定の権限でまた anon の ALL が付くので、`supabase/db-tests/anon-privileges.db.test.ts` が `has_table_privilege` で全表を調べ、REVOKE を忘れた migration を push 前に落とす。anon に権限を持たせたい表を意図して作るときは、そのテストの `ANON_ALLOWED` に足す。
 
 ## 3. migration の運用
 
@@ -49,7 +49,7 @@
 - 「権限が通るか」の疎通確認を実呼び出しで行わない。置換方式の RPC に `p_items=[]` を渡して GRANT を確かめたつもりで、対象日の実データ2件を削除した(2026-07-17)。ACL は `pg_proc.proacl` を読めば分かり、権限テストは `SET ROLE` + EXECUTE の権限エラー有無で判定できる。
 - 実呼び出しが要るなら、対象が空であることを**直前に**確認する(別の日を無検証で選んで踏んだ)。
 - 破壊的操作の前に指紋を取る: 件数 + `md5(string_agg(id::text, ',' ORDER BY id))`。原状復帰を証明でき、事故にも即座に気づける。
-- replace / sync / upsert 系の API は「引数が空=全削除」を意味しがち。空入力を最も危険な入力として扱う(`scripts/upsert-reports.mjs` がローカルに1件も無いとき拒否するのはこのため)。
+- replace / sync / upsert 系の API は「引数が空=全削除」を意味しがち。空入力を最も危険な入力として扱う(廃止した `scripts/upsert-reports.mjs`(git 履歴)がローカルに1件も無いとき拒否していたのはこのため)。
 - 消してしまった行の復元は `docs/supabase-backup.md`「バックアップが無いとき」。
 
 ## 6. 観測 — `pg_stat_statements` と Logs Explorer

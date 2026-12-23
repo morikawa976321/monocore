@@ -5,7 +5,6 @@ import { Link } from "@/src/lib/router/navigation";
 import {
     Clock,
     CloudSun,
-    FileText,
     Menu,
     Newspaper,
     Wallet,
@@ -13,14 +12,12 @@ import {
 } from "lucide-react";
 import { ThemeToggle } from "./ThemeToggle";
 import { createClient } from "@/src/lib/supabase/client";
-import { clearReportCache } from "@/src/lib/reports/cache";
 import { clearWeatherCache } from "@/src/lib/weather/cache";
 import { Button } from "@/src/components/ui/Button";
 
 const MENU_ITEMS = [
     { href: "/schedules", icon: Clock, label: "Schedule" },
     { href: "/weather", icon: CloudSun, label: "Weather" },
-    { href: "/reports", icon: FileText, label: "Reports" },
     { href: "/news", icon: Newspaper, label: "News" },
     { href: "/finance", icon: Wallet, label: "Finance" },
 ] as const;
@@ -32,8 +29,7 @@ export function Sidebar() {
     async function handleLogout() {
         setIsLoggingOut(true);
         const supabase = createClient();
-        // ブラウザに置いたレポートの本文は、ログアウトしたら残さない。
-        clearReportCache();
+        // ブラウザに置いた天気の予報は、ログアウトしたら残さない。
         clearWeatherCache();
         await supabase.auth.signOut();
         window.location.href = "/login";

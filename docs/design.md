@@ -23,7 +23,7 @@
    engine  ──→ (どこも参照しない)
    ```
 
-2. **正の所在**: 人間が書いたデータ=monocore / 永続文脈=engine。**monocore内の導出物(`reports` ミラー等)は使い捨て**で、消えても再生成できる。したがって**導出物に手入力欄を作らない**。書き込みが要る面は`schedules`・`schedule_day_notes`・`inboxes`・`finance_events`・`finance_measurements`に限る。(2026-07-14 / 2026-08-03 / 2026-08-09 / 2026-08-11)
+2. **正の所在**: 人間が書いたデータ=monocore / 永続文脈=engine。**monocore内の導出物(かつての `reports` ミラー等。2026-12-23 に廃止)は使い捨て**で、消えても再生成できる。したがって**導出物に手入力欄を作らない**。書き込みが要る面は`schedules`・`schedule_day_notes`・`inboxes`・`finance_events`・`finance_measurements`に限る。(2026-07-14 / 2026-08-03 / 2026-08-09 / 2026-08-11)
 
 3. **ブリッジは薄く保つ。** エージェント機能は既存のClaude(スキル)をそのまま使い、ブリッジは配送と写像だけを行う。自前エージェント基盤を作らない(monarcsの失敗)。
 

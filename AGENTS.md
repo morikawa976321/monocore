@@ -41,7 +41,7 @@ When a check fails, fix the cause. Do not bypass it (`--no-verify`, `eslint-disa
 - **Data / infra:** `src/lib/` — `lib/supabase/client.ts` (one `supabase-js` browser client, PKCE, session in localStorage); **all DB access in `lib/supabase/queries/`** (e.g. `schedules.ts`, `inboxes.ts`). Env vars are `VITE_*` (`import.meta.env`).
 - **State / logic:** `src/hooks/` — e.g. `useSchedules` for fetch + loading + persistence orchestration.
 - **Types:** `src/types/` — use generated `database.types.ts`.
-- **Auth gate:** there is no server-side gate. `src/components/auth/AuthGate.tsx` sends a logged-out browser to `/login` for every page (`/auth/callback` is excluded: it must finish the code exchange). The HTML holds no data and data is fetched from the browser under RLS, so a logged-out visitor can read nothing. A page that shows data kept in the browser (e.g. `/reports/[slug]` shows the cached report body from localStorage) must check `getSession()` itself before showing it. Reason and history: `docs/decisions.md`.
+- **Auth gate:** there is no server-side gate. `src/components/auth/AuthGate.tsx` sends a logged-out browser to `/login` for every page (`/auth/callback` is excluded: it must finish the code exchange). The HTML holds no data and data is fetched from the browser under RLS, so a logged-out visitor can read nothing. A page that shows data kept in the browser must check `getSession()` itself before showing it (the former `/reports/[slug]`, removed 2026-12-23, showed a cached body from localStorage and did). Reason and history: `docs/decisions.md`.
 - **Backend / DB:** `supabase/migrations/`, `supabase/config.toml`, `supabase/seed.sql`.
 - **The one server-side piece:** `supabase/functions/mcp/` (a Supabase Edge Function, Deno — not part of the SPA and excluded from `tsconfig.json`) is the MCP server that claude.ai connectors (e.g. Claude Duet) call. It runs as the signed-in user (Supabase OAuth 2.1 token, RLS applies) and holds no `service_role` key. Design, local setup and the production steps: `docs/mcp.md`. Never run `supabase config push` (it would overwrite production auth settings with the local ones).
 
@@ -53,7 +53,7 @@ Reference: `docs/directory_structure.md`
 
 ## Development Philosophy
 
-1. **Schedules-centered Personal OS** — Schedules is the primary surface; Inbox is a companion panel on that page (not a peer route). Projects, Reports, and Finance are separate resources with their own routes.
+1. **Schedules-centered Personal OS** — Schedules is the primary surface; Inbox is a companion panel on that page (not a peer route). Projects and Finance are separate resources with their own routes.
 2. **Form follows function / Cognitive load minimization** — No decorative animation; maximize information density and speed; minimize clicks.
 3. **Focus on app logic** — Use `supabase-js` as is; keep boilerplate and dependencies minimal.
 4. **Prioritize development speed above all** — In this solo, small-scale project, default decisions should favor faster implementation and iteration unless they introduce major product risk.

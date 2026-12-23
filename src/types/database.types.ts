@@ -215,33 +215,6 @@ export type Database = {
         }
         Relationships: []
       }
-      reports: {
-        Row: {
-          body_html: string
-          body_md5: string | null
-          slug: string
-          title: string
-          toc: Json
-          updated_at: string
-        }
-        Insert: {
-          body_html: string
-          body_md5?: never
-          slug: string
-          title: string
-          toc?: Json
-          updated_at: string
-        }
-        Update: {
-          body_html?: string
-          body_md5?: never
-          slug?: string
-          title?: string
-          toc?: Json
-          updated_at?: string
-        }
-        Relationships: []
-      }
       schedule_day_notes: {
         Row: {
           body: string

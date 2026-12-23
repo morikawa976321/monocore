@@ -11,7 +11,7 @@ import type { EventDraft } from '@/src/lib/finance/input';
 import type { FinanceEvent } from '@/src/lib/finance/projection';
 import type { FinanceState } from '@/src/hooks/useFinance';
 
-/** 行をクリックで編集に入れる行の見た目(Reports の一覧の行と同じ hover)。 */
+/** 行をクリックで編集に入れる行の見た目。 */
 const CLICKABLE = 'cursor-pointer hover:bg-neutral-300 dark:hover:bg-neutral-700 transition-colors duration-150 ease-in-out';
 
 /**

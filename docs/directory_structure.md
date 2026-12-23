@@ -69,7 +69,7 @@ monocore
 ### 📂 `src/app/` (画面) と `src/router.tsx` (ルート表)
 フォルダ構成は Next.js の App Router のときのまま残してありますが、**フォルダ名は URL を決めません**。URL との対応は `src/router.tsx` のルート表が持ちます（画面ごとに読み込みを分ける）。
 * **画面を足す**: `src/app/<名前>/page.tsx` を作り（default export）、`src/router.tsx` に 1 行足す。ルート表に無いパスは NotFound。
-* **動的パラメータ `:slug`**: ルート表の `'/reports/:slug'` のように書き、画面側は `useParams()`（`src/lib/router/navigation.tsx`）で受け取る。
+* **動的パラメータ `:slug`**: ルート表に `'/foo/:slug'` のように書き、画面側は `useParams()`（`src/lib/router/navigation.tsx`）で受け取る。
 * **リンク**: アプリ内は `@/src/lib/router/navigation` の `Link`（ページを読み込み直さない）。
 
 ### 📂 `src/components/` (Component Atomic)

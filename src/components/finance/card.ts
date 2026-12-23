@@ -9,7 +9,7 @@ export const CARD_BODY = 'px-2 sm:px-4 py-2';
 export const MUTED = 'text-neutral-700 dark:text-neutral-300';
 /** エラー・注意。既存ページの PageHeader 内のエラーと同じ。 */
 export const NOTICE = 'text-sm text-amber-600 dark:text-amber-400';
-/** 表のセル。report-body の表(globals.css)と同じ詰め方で、罫線は内部の区切り線トークン。 */
+/** 表のセル。罫線は内部の区切り線トークン。 */
 export const TH = 'px-2 py-1 text-left font-normal whitespace-nowrap border-b border-neutral-300 dark:border-neutral-700';
 export const TD = 'px-2 py-1 whitespace-nowrap';
 export const NUM = 'text-right tabular-nums';
