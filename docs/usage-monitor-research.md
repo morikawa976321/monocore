@@ -14,7 +14,7 @@ claude と agy はそのまま使える。cursor は、監視専用のログイ�
 
 ## 前提: 収集はローカル PC でしかできない
 
-monocore は静的 SPA(Vercel)+ Supabase で、サーバ側のコードを持たない(`AGENTS.md` の Architecture)。3つの CLI の認証はこの PC にしか無いので、ブラウザや Vercel からは取れない。形は `scraper/` と同じ「PC のスケジュールタスクが取る → Supabase に書く → SPA が読む」になる。書き込みは `scraper/store.py` と同じ service_role(`docs/database.md` 1章。認証情報は `~/.monocore/config.json`)。置き場所は `scraper/`(Python・venv・設定・ログ・タスク登録の流儀が既にあるため。2026-12-10)。
+monocore は静的 SPA(Vercel)+ Supabase で、サーバ側のコードを持たない(`docs/DEVELOPMENT.md`)。3つの CLI の認証はこの PC にしか無いので、ブラウザや Vercel からは取れない。形は `scraper/` と同じ「PC のスケジュールタスクが取る → Supabase に書く → SPA が読む」になる。書き込みは `scraper/store.py` と同じ service_role(`docs/database.md` 1章。認証情報は `~/.monocore/config.json`)。置き場所は `scraper/`(Python・venv・設定・ログ・タスク登録の流儀が既にあるため。2026-12-10)。
 
 ## claude
 

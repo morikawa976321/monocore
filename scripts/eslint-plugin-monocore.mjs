@@ -1,7 +1,7 @@
 /**
  * monocore 独自の lint ルール(2026-11-30)。
  *
- * AGENTS.md と README-design.md に文章で書いていた規則のうち、機械で判定できるものをここへ移した。
+ * AGENTS.md(2026-12-23 に削って CLAUDE.md へ改名)と README-design.md に文章で書いていた規則のうち、機械で判定できるものをここへ移した。
  * 文章の規則は読み落とされ、コメントで「ここは例外」と書けば破れてしまうが、lint は破れない。
  * 規則の中身(許す色・角丸・z-index の段など)の正はこのファイルで、README-design.md は理由と使い分けを持つ。
  * 規則を変えるときはここを直し、README-design.md の該当節の記述も合わせる。
@@ -288,7 +288,7 @@ const tailwindDarkPairs = {
 };
 
 // ---------------------------------------------------------------------------
-// DB アクセスの置き場所(AGENTS.md: all DB access in lib/supabase/queries/)
+// DB アクセスの置き場所(docs/directory_structure.md: all DB access in lib/supabase/queries/)
 // ---------------------------------------------------------------------------
 
 // client.from(...)・client.rpc(...)・client.schema(...)・client.storage.from(...)。
@@ -345,7 +345,7 @@ const uiControls = {
 };
 
 // ---------------------------------------------------------------------------
-// export する関数は function で書く(AGENTS.md: Exports)
+// export する関数は function で書く(docs/directory_structure.md: 関数宣言)
 // ---------------------------------------------------------------------------
 
 const exportedFunctionDeclarations = {

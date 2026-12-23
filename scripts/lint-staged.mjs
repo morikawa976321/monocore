@@ -32,7 +32,7 @@ if (files.length > 0) {
     const output = await formatter.format(results)
     if (output) console.error(output)
     if (results.some((result) => result.errorCount > 0)) {
-        console.error('[pre-commit] lint が落ちた。原因を直してから stage し直す(検査を飛ばさない。AGENTS.md「Checks」)。')
+        console.error('[pre-commit] lint が落ちた。原因を直してから stage し直す(検査を飛ばさない。CLAUDE.md)。')
         process.exit(1)
     }
 }

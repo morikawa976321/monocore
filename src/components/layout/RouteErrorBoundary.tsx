@@ -12,7 +12,7 @@ type RouteErrorBoundaryState = { failed: boolean }
  * ここで止めれば、サイドバーから別の画面へ移れるし、読み込み直しもできる。呼び出し側が `key` に今のパスを
  * 渡しているので、別の画面へ移ると失敗の表示は消える。
  *
- * エラー境界はクラスコンポーネントでしか書けない(AGENTS.md の関数宣言の規約の例外)。
+ * エラー境界はクラスコンポーネントでしか書けない(docs/directory_structure.md の関数宣言の規約の例外)。
  */
 export class RouteErrorBoundary extends Component<RouteErrorBoundaryProps, RouteErrorBoundaryState> {
     state: RouteErrorBoundaryState = { failed: false }

@@ -11,7 +11,7 @@
 
 ## 構成(提案)
 
-- **ファイル配置は変えない**(AGENTS.md「承認なしにファイル名を変えない」)。`src/app/**/page.tsx` は残し、ルート表(`src/router.tsx`)から import する。`layout.tsx` の `<html><body>` は `index.html` へ移す。
+- **ファイル配置は変えない**(当時の AGENTS.md「承認なしにファイル名を変えない」。いまの CLAUDE.md には無い)。`src/app/**/page.tsx` は残し、ルート表(`src/router.tsx`)から import する。`layout.tsx` の `<html><body>` は `index.html` へ移す。
 - **ルーター**: 自作(History API。Link・usePathname・params で約 40 行、依存 0)。足りなくなったら wouter(依存 2)。
 - **ビルド**: Vite + `@vitejs/plugin-react` + `@tailwindcss/vite`。env は `NEXT_PUBLIC_*` → `VITE_*`(Vercel の環境変数も変える)。`@/src/...` の alias は `vite.config.mts` と `vitest.config.ts` に置く。
 - **配信**: Vercel のまま。静的出力(`dist`)と SPA フォールバックの rewrite(`vercel.json`)。関数が無くなる。
@@ -51,7 +51,7 @@
 2. `/`・login・callback・weather・`reports/<slug>` を SPA 用に直す(上の表。`/`・login・weather は `async` を外す)。weather は `weather_locations` の先頭の行(`sort_order` 最小、同点は作った順)を読み、行が無ければ東京駅にする。クエリは `lib/supabase/queries/weather-locations.ts` に置く。
 3. next・`@supabase/ssr`・`eslint-config-next`・postcss 設定・`next.config.ts`・proxy 一式を削除し、ESLint を typescript-eslint + react-hooks の flat config に替える。AGENTS.md・`docs/DEVELOPMENT.md`・`docs/directory_structure.md` を更新する。
 4. Vercel の設定(Framework Preset: Vite、出力 `dist`、env 名)を替えて Preview デプロイ。
-5. Preview で下の確認項目を通し、sol レビュー(AGENTS.md の規則)のあと本番へ。戻すときは前のデプロイへロールバックする。
+5. Preview で下の確認項目を通し、sol レビュー(当時の AGENTS.md の規則。いまは CLAUDE.md)のあと本番へ。戻すときは前のデプロイへロールバックする。
 
 ## 確認項目
 

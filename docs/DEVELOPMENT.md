@@ -73,7 +73,7 @@ npm run dev
 - **pre-push**: push する先端のコミットを一時 worktree に取り出し、その中身で `npm run check` を走らせる（`scripts/check-pushed-commits.mjs`）。作業ツリーで走らせないのは、複数のセッションが作業ツリーを共有していて、他セッションの書きかけで落ちたり、コミットし忘れたファイルがあっても通ったりするため。push に migration が含まれると DB のテストを必須にする（ローカル Supabase が止まっていたら落とす）。
 - **本番のビルド**（Vercel の `npm run build`）: 型・ESLint・Vitest が落ちる版は本番に出ない。`--no-verify` でフックを飛ばしても、ここで止まる。`VITE_SUPABASE_URL` の取り違え・秘密鍵・Vercel に残った開発用のログイン情報も止める（`scripts/deploy-env.mjs`）。
 
-AGENTS.md と README-design.md の規則のうち機械で判定できるものは、文章ではなく lint にある。エージェントの誤りを直すときは、機械で検出できるものなら規則の文章を足さずに検査を足す。
+README-design.md と directory_structure.md の規則のうち機械で判定できるものは、文章ではなく lint にある。エージェントの誤りを直すときは、機械で検出できるものなら規則の文章を足さずに検査を足す(CLAUDE.md)。
 
 ローカル開発には Supabase の環境変数（`.env.local`）が必要です。DB 操作は下記「Database Management」を参照。
 

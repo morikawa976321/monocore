@@ -5,7 +5,7 @@ import globals from "globals";
 import tseslint from "typescript-eslint";
 import monocore from "./scripts/eslint-plugin-monocore.mjs";
 
-// アイコンは lucide-react だけ(AGENTS.md)。名前に icon・fontawesome を含む外部パッケージを止める。
+// アイコンは lucide-react だけ(docs/DEVELOPMENT.md)。名前に icon・fontawesome を含む外部パッケージを止める。
 // 相対パスと @/ の自前のファイルは対象外。
 const otherIconPackages = {
   regex: "^(?![./]|@/|lucide-react(?:/|$)).*(icon|fontawesome)",
@@ -37,7 +37,7 @@ export default defineConfig([
       "react-hooks/set-state-in-effect": "off",
     },
   },
-  // AGENTS.md・README-design.md の規則のうち機械で判定できるもの(scripts/eslint-plugin-monocore.mjs)。
+  // README-design.md・docs/directory_structure.md の規則のうち機械で判定できるもの(scripts/eslint-plugin-monocore.mjs)。
   {
     files: ["src/**/*.{ts,tsx}"],
     ignores: TESTS,
