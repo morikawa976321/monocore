@@ -14,7 +14,7 @@
 | :--- | :--- |
 | `/schedules` | 予定の一覧・編集。日別メモ欄と、Inbox のモーダルを同居。日カードの見出しに睡眠・非自由・自由の3色の帯 |
 | `/weather` | 指定した地点（テーブル `weather_locations` の先頭の1件。`sort_order` が最小、同点は作った順。ブラウザが読む。行が無ければ東京駅）の1時間ごとの天気（今の時刻から明日の終わりまで）と14日間の週間予報（読み取り専用） |
-| `/reports` | `mf/reports/` の読み取り専用ミラー |
+| `/reports` | 読み取り専用ミラー。元の `mf/reports/` は 2026-12-19 に `cs/reports/` へ移り、同期は止めた(最後の同期は 2026-12-19。以後更新されない) |
 | `/news` | RSS で集めた記事の一覧（ソース別。読み取り専用） |
 
 実装が守る設計制約と、未決の論点は `docs/design.md`。
@@ -144,7 +144,7 @@ monocore は AI 活用基盤（context-engine）の**人間向け窓口**であ�
 | `finance_events` | 画面（`/finance`。計画イベント） | monocore |
 | `finance_measurements` | 画面（`/finance`。月末の Cash・NISA 実測） | monocore |
 | `weather_locations` | 本人が SQL エディタか `service_role` のスクリプトで入れる。どちらも `auth.uid()` が NULL なので **`user_id` を明示する**（省略すると `23502`。`docs/database.md` §1）。画面は未実装。`/weather` が先頭の1件（`sort_order` 最小、同点は作った順）を読む。複数地点の切り替えの画面は無い(monocore#5) | monocore |
-| `reports` | `service_role` のみ（`scripts/upsert-reports.mjs` が `mf/reports/*.md` を HTML にして upsert。ops-daily の `sync-reports.ps1` が毎日呼ぶ） | `mf/reports/` |
+| `reports` | `service_role` のみ（`scripts/upsert-reports.mjs` が `*.md` を HTML にして upsert。2026-12-23 までは ops-daily の `sync-reports.ps1` が毎日呼んだが、`mf/reports/` が `cs/reports/` へ移ったので外した。以後このテーブルは更新されない） | (元の置き場は移動済み) |
 | `articles` | `service_role` のみ（`scraper/` が毎時投入） | **このDB自身** |
 
 - **`articles` だけは「人間が書いたもの」でも「再生成できる導出物」でもない。** RSS は過去記事を配らないので、消えた記事は戻らない。保持は8日と決めたので失われうる最大値は「8日以内に読み逃した記事」であり、バックアップは持たない（2026-08-14・本人判断）。この分類がもう1つ増えるなら、そのとき改めて考える。

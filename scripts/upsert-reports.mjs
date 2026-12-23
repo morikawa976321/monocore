@@ -8,7 +8,7 @@
  * 環境変数は`~/.monocore/config.json`のenvs.remote（既定はremote）から
  * 呼び出し側が読み、このスクリプト自身は config.jsonを読まず、
  * 呼び出し側が値を環境変数として渡す
- * （手動実行は mf/ops/sync-reports.ps1 を使う。reports/CLAUDE.md の手順。環境変数渡しの形に
+ * （2026-12-23 までは手動実行に mf/ops/sync-reports.ps1 を使った(reports の移動で外した。git 履歴にある)。reports/CLAUDE.md の手順。環境変数渡しの形に
  * しているのは、ローカルSupabaseを指す等の差し替えも
  * この形なら環境変数を変えるだけで済む）。
  *
