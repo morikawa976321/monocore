@@ -27,10 +27,9 @@ monocore
 │       └── database.types.ts # Supabaseから自動生成された型
 ├── supabase/                 # 【Backend】Supabaseローカル環境の設定
 │   ├── config.toml           # ローカル環境の構成設定（ポート、Auth設定等）
-│   ├── seed.sql              # 開発用テストデータ（初期投入データ）
 │   └── migrations/           # DBスキーマ変更の履歴ファイル群
 ├── index.html                # 【Entry】<html>/<body>・タイトル・アイコン・テーマの先付けスクリプト
-├── public/                   # そのまま配信するファイル（icon.png、fonts/）
+├── public/                   # そのまま配信するファイル（icon.png）
 └── (root configs)            # package.json, tsconfig.json, vite.config.mts, vercel.json 等
 ```
 
@@ -135,4 +134,4 @@ UIを構成するパーツです。機能ごとにサブフォルダを作りま
 
 * **関数は関数宣言で統一する**
     * エクスポートする関数・React コンポーネントは `export function name() { }` / `export async function name() { }` を使う。`export const name = () => { }` のアロー関数は使わない（ESLint の `monocore/exported-function-declarations` が止める）。
-    * 理由：React の公式ドキュメントと表記を揃えやすく、スタックトレースで名前が明確に出る。定数・設定（`metadata`、`config` など）は従来どおり `export const` でよい。コールバックや非エクスポートの短い関数ではアロー関数を使ってよい。
+    * 理由：React の公式ドキュメントと表記を揃えやすく、スタックトレースで名前が明確に出る。定数・設定（`config` など）は従来どおり `export const` でよい。コールバックや非エクスポートの短い関数ではアロー関数を使ってよい。
