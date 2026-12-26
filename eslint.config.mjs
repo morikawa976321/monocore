@@ -24,6 +24,10 @@ export default defineConfig([
     "supabase/.temp/**",
     // Python の仮想環境(scraper/.venv)など、このアプリのコードではないもの。
     "scraper/**",
+    // ほかのセッションの作業コピー(.claude/worktrees/<名前>)。そこのビルド出力(dist)と書きかけのコードを、
+    // このチェックアウトの lint が拾って落ちる(2026-12-27: 作業コピーの dist で 2952 件)。
+    // 作業コピーは、それぞれの中で lint する。Vitest も同じ範囲を外している(vitest.config.ts)。
+    ".claude/**",
   ]),
   js.configs.recommended,
   ...tseslint.configs.recommended,
