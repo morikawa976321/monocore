@@ -32,8 +32,9 @@ HTTP_TIMEOUT_SECONDS = 15
 
 # --- Claude Code の呼び方 -------------------------------------------------------------------------
 
-DEFAULT_MODEL = "claude-fable-5-2"
-DEFAULT_EFFORT = "medium"
+# 試作の間は、最上位の Fable より下げておく(本人 2026-12-27。理由は docs/chat.md「いまの形」)。
+DEFAULT_MODEL = "claude-opus-5-6"
+DEFAULT_EFFORT = "high"
 # このフォルダを作業フォルダにして Claude Code を呼ぶ。その配下(engine と各リポジトリ)が読める範囲になる。
 DEFAULT_CWD = os.path.join(os.path.expanduser("~"), "mf")
 # 許可するコマンドに書くパス。区切りはスラッシュ(Claude に、この形のまま呼ばせる。CHAT_RULES)。
@@ -108,8 +109,8 @@ IDLE_NEW_SESSION_SECONDS = 50 * 60
 # 流し込んだ細かい資料は消えた。圧縮で足りずに CONTEXT_TOKEN_LIMIT を超えたときだけ、新しいセッションにする。
 # 再開(--resume)のたびに指定が要る(セッションに保存されない)。
 AUTOCOMPACT_WINDOW = "100k"
-# 既定のモデルが混んでいる・使えないとき、その回だけ代わりに使うモデル。
-FALLBACK_MODEL = "claude-opus-5-6"
+# 既定のモデルが混んでいる・使えないとき、その回だけ代わりに使うモデル。エフォートは既定と同じ値になる(別には指定できない)。
+FALLBACK_MODEL = "claude-sonnet-5-6"
 # 新しいセッションへ引き継ぐ、直近のやりとりの件数と、1通あたりの長さ。
 HISTORY_MESSAGES = 12
 HISTORY_CHARS = 500
