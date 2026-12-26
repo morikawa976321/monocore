@@ -9,6 +9,7 @@ import {
     Newspaper,
     Wallet,
     LogOut,
+    MessageSquare,
 } from "lucide-react";
 import { ThemeToggle } from "./ThemeToggle";
 import { createClient } from "@/src/lib/supabase/client";
@@ -17,6 +18,7 @@ import { Button } from "@/src/components/ui/Button";
 
 const MENU_ITEMS = [
     { href: "/schedules", icon: Clock, label: "Schedule" },
+    { href: "/chat", icon: MessageSquare, label: "Chat" },
     { href: "/weather", icon: CloudSun, label: "Weather" },
     { href: "/news", icon: Newspaper, label: "News" },
     { href: "/finance", icon: Wallet, label: "Finance" },

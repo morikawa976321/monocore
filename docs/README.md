@@ -8,6 +8,7 @@
 | `database.md` | Supabase の権限(service_role と `auth.uid()`)・migration の運用・`gen types`・観測・暴走クライアントの止め方・障害記録 | migration を書く前、DB の異常を調べるとき |
 | `supabase-backup.md` | 定期/手動バックアップ、本番→ローカル同期、復元(inbox の直前値、dead tuple からの復元) | バックアップを取る/戻すとき |
 | `mcp.md` | claude.ai のカスタムコネクタ(Claude Duet など)から monocore を読み書きする MCP サーバー。構成と理由、ローカルでの動かし方、本番へ出す手順、実測した落とし穴、未確認の点 | MCP のツールを足す・本番へ出す・OAuth まわりが動かないとき |
+| `chat.md` | チャット欄(家の PC の Claude と、どの端末からでも話す)。構成と理由、道具の柵と実測、見た目、手元での動かし方、確かめていないこと、本番に出したときの手順 | チャット欄・ブリッジ(`bridge/`)を触るとき |
 | `usage-monitor-research.md` | claude・agy・cursor の利用枠(5時間・週次・月次)を取る方法の調査。実測で動く経路、cursor の案A(専用ログイン+Bearer)の検証結果と未確認点、値の形の違い | 利用枠モニターを作る・取得方法を直すとき |
 | `free-time-model.md` | 睡眠・非自由・自由の数え方の形式的な定義、方式の比較、守る性質、本人判断カードと決定 | `src/lib/schedules/free-time.ts` を直すとき |
 | `spa-migration.md` | Next.js をやめて静的 SPA(Vite)へ移した経緯・実測・決定・結果 | なぜ Next.js でないのか、環境変数や認証まわりの経緯を知りたいとき |

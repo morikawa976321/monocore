@@ -1,5 +1,5 @@
 /**
- * `npm test` から scraper/ の pytest を回す（2026-10-07追加）。
+ * `npm test` から scraper/ と bridge/ の pytest を回す（2026-10-07追加。bridge/ は 2026-12-24）。
  *
  * venv の python は Windows なら `.venv/Scripts`、Linux なら `.venv/bin` にある。
  * venv が無いときは黙って飛ばさず失敗させる: 飛ばすと pytest が誰にも回されない状態に戻る。
@@ -23,5 +23,9 @@ if (!python) {
     process.exit(1)
 }
 
-const result = spawnSync(python, ['-m', 'pytest', '-q'], { cwd: scraperDir, stdio: 'inherit' })
-process.exit(result.status ?? 1)
+// bridge/(チャット欄のブリッジ。標準ライブラリだけで動く)のテストも、同じ venv の pytest で回す。
+const bridgeDir = join(scraperDir, '..', 'bridge')
+for (const cwd of [scraperDir, bridgeDir]) {
+    const result = spawnSync(python, ['-m', 'pytest', '-q'], { cwd, stdio: 'inherit' })
+    if (result.status !== 0) process.exit(result.status ?? 1)
+}

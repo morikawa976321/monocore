@@ -15,6 +15,7 @@
 | `/schedules` | 予定の一覧・編集。日別メモ欄と、Inbox のモーダルを同居。日カードの見出しに睡眠・非自由・自由の3色の帯 |
 | `/weather` | 指定した地点（テーブル `weather_locations` の先頭の1件。`sort_order` が最小、同点は作った順。ブラウザが読む。行が無ければ東京駅）の1時間ごとの天気（今の時刻から明日の終わりまで）と14日間の週間予報（読み取り専用） |
 | `/news` | RSS で集めた記事の一覧（ソース別。読み取り専用） |
+| `/chat` | この PC の Claude Code と話すチャット欄。発言は表 `chat_messages` に入り、PC で動くブリッジ(`bridge/`)が Claude Code に渡して、返事を同じ表に書く(`docs/chat.md`) |
 
 実装が守る設計制約と、未決の論点は `docs/design.md`。
 
@@ -59,8 +60,8 @@ npm run dev
 | `npm run check` | 全部の検査: 型・ESLint・Vitest・pytest・DB のテスト（下記「検査の自動化」） |
 | `npm run build` | `npm run check:build`（型・ESLint・Vitest）のあと本番ビルド（`dist`）。埋め込む `VITE_*` の値も確かめる |
 | `npm run preview` | ビルドした `dist` を手元で配信して確かめる |
-| `npm test` | Vitest（単発）のあと `scraper/` の pytest（下記「Testing」） |
-| `npm run test:py` | `scraper/` の pytest だけ |
+| `npm test` | Vitest（単発）のあと `scraper/` と `bridge/` の pytest（下記「Testing」） |
+| `npm run test:py` | `scraper/` と `bridge/` の pytest だけ |
 | `npm run test:db` | ローカル Supabase に対するテスト（`*.db.test.ts`）。止まっていれば飛ばす |
 | `npm run test:watch` | Vitest（ウォッチ） |
 | `npm run lint` | ESLint（このリポジトリの規則は `scripts/eslint-plugin-monocore.mjs`） |
@@ -101,7 +102,7 @@ README-design.md と directory_structure.md の規則のうち機械で判定で
 
 ### Dev Tools
 
-- **Test:** Vitest（TypeScript）＋ pytest（`scraper/`）
+- **Test:** Vitest（TypeScript）＋ pytest（`scraper/`・`bridge/`）
 - **Lint:** ESLint（typescript-eslint + react-hooks の flat config）
 
 ---
@@ -127,7 +128,7 @@ README-design.md と directory_structure.md の規則のうち機械で判定で
 - **状態:** `src/hooks/`
 - **型:** `src/types/database.types.ts`（Supabase 生成型）を使う。`any` は避ける
 - **認証ゲート:** サーバーの門番は無い（静的ファイルを返すだけ）。`src/components/auth/AuthGate.tsx` がブラウザ側で、全画面について未ログインを `/login` へ送る。HTML にデータは無く、データは RLS で守られたブラウザからの直接取得なので、未ログインで画面の枠が見えても読めるものは無い。**ブラウザに置いたデータ（localStorage の本文など）をゲートの確認より先に出す画面は、自分で `getSession` を確かめてから出す**（2026-12-23 に廃止した `/reports/[slug]` がそうだった）。`/auth/callback` はゲートの対象外（コードの交換が終わるまでセッションが無いため）。理由と経緯は `docs/decisions.md`
-- **`scraper/` だけ Python**（RSS 収集。フロントのビルドには含まれない）。`requirements.txt` をリポジトリのルートに置かないこと — ルートの `requirements.txt` と `api/*.py` は Vercel の Python ランタイム自動検出の対象になる
+- **`scraper/` と `bridge/` だけ Python**（RSS 収集と、チャット欄のブリッジ。フロントのビルドには含まれない）。`requirements.txt` をリポジトリのルートに置かないこと — ルートの `requirements.txt` と `api/*.py` は Vercel の Python ランタイム自動検出の対象になる
 
 詳細は `docs/directory_structure.md` を参照。
 
@@ -144,6 +145,7 @@ monocore は AI 活用基盤（context-engine）の**人間向け窓口**であ�
 | `finance_measurements` | 画面（`/finance`。月末の Cash・NISA 実測） | monocore |
 | `weather_locations` | 本人が SQL エディタか `service_role` のスクリプトで入れる。どちらも `auth.uid()` が NULL なので **`user_id` を明示する**（省略すると `23502`。`docs/database.md` §1）。画面は未実装。`/weather` が先頭の1件（`sort_order` 最小、同点は作った順）を読む。複数地点の切り替えの画面は無い(monocore#5) | monocore |
 | `articles` | `service_role` のみ（`scraper/` が毎時投入） | **このDB自身** |
+| `chat_messages` | 画面（本文だけの INSERT = 本人の発言）/ `service_role`（`bridge/` が返事を書く） | monocore |
 
 - **`articles` だけは「人間が書いたもの」でも「再生成できる導出物」でもない。** RSS は過去記事を配らないので、消えた記事は戻らない。保持は8日と決めたので失われうる最大値は「8日以内に読み逃した記事」であり、バックアップは持たない（2026-08-14・本人判断）。この分類がもう1つ増えるなら、そのとき改めて考える。
 - **導出物に手入力欄を作らない。**
@@ -210,7 +212,7 @@ npx supabase db reset
 - **命名:** `filename.test.ts` / `filename.test.tsx`
 - **例:** `src/lib/date.ts` → `src/lib/date.test.ts`
 
-**`npm test` は Vitest のあとに `scraper/` の pytest も回す**（`npm run test:py` で pytest だけ）。`scraper/.venv` が無いと失敗するので、先に venv を作って `requirements-dev.txt` を入れておく。
+**`npm test` は Vitest のあとに `scraper/` と `bridge/` の pytest も回す**（`npm run test:py` で pytest だけ。`bridge/` も `scraper/.venv` の pytest で回す）。`scraper/.venv` が無いと失敗するので、先に venv を作って `requirements-dev.txt` を入れておく。
 
 **DB の関数（RPC）は、ローカル Supabase に対するテスト（`*.db.test.ts`、`npm run test:db`）で確かめる**。置き場所は `supabase/db-tests/`。鍵は実行時に `supabase status` から読み、ローカルのスタック（127.0.0.1）にしか書かない。ローカル DB に未適用の migration があると落ちる（`npx supabase migration up`）。境界の多い計算（日の区切り・タイムゾーン）は、例を足すより `fast-check` で入力を振り、性質で確かめる（例: `supabase/db-tests/replace-schedules-for-day-as.db.test.ts`）。
 

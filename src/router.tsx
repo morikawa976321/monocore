@@ -11,6 +11,7 @@ import { Link, RouteParamsProvider, usePathname } from '@/src/lib/router/navigat
 const ROUTES: { path: string; component: ComponentType }[] = [
     { path: '/', component: lazy(() => import('@/src/app/page')) },
     { path: '/schedules', component: lazy(() => import('@/src/app/schedules/page')) },
+    { path: '/chat', component: lazy(() => import('@/src/app/chat/page')) },
     { path: '/finance', component: lazy(() => import('@/src/app/finance/page')) },
     { path: '/news', component: lazy(() => import('@/src/app/news/page')) },
     { path: '/weather', component: lazy(() => import('@/src/app/weather/page')) },
