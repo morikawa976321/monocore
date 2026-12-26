@@ -118,6 +118,8 @@ HISTORY_CHARS = 500
 ACTIVE_INTERVAL_SECONDS = 2
 IDLE_INTERVAL_SECONDS = 5
 ACTIVE_WINDOW_SECONDS = 120
+# 前の回がまだ動いているとき、終わるのを待ってロックを取り直す間隔(--for のとき。acquire_lock)。
+LOCK_RETRY_SECONDS = 0.5
 
 
 class StoreError(Exception):
@@ -497,9 +499,7 @@ def process_queue(store, state_path, options, now=datetime.now, runner=run_claud
     return True
 
 
-def acquire_lock(path):
-    """同じ環境のブリッジを2つ走らせない(同じセッションを同時に続けると壊れる)。取れなければ None。"""
-    os.makedirs(os.path.dirname(path), exist_ok=True)
+def _try_lock(path):
     handle = open(path, "a+")
     try:
         if os.name == "nt":
@@ -514,13 +514,46 @@ def acquire_lock(path):
     return handle
 
 
+def acquire_lock(path, wait_until=None, sleep=time.sleep, clock=time.monotonic):
+    """同じ環境のブリッジを2つ同時に働かせない(同じセッションを同時に続けると壊れる)。取れなければ None。
+
+    wait_until(time.monotonic の時刻)を渡すと、その時刻まで、前の回が終わるのを待って引き継ぐ。
+    待たずに諦める形だと、前の回が返事を書いている最中に起動した回が捨てられ、前の回が書き終えて終了したあと、
+    次の起動まで誰も発言を見ていない時間ができる(2026-12-27 に手元で実測: 返事が分の境目をまたぎ、35 秒あいた)。
+    """
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    while True:
+        handle = _try_lock(path)
+        if handle is not None:
+            return handle
+        if wait_until is None or clock() >= wait_until:
+            return None
+        sleep(LOCK_RETRY_SECONDS)
+
+
+def poll_interval(state_path, last_activity, now=datetime.now, clock=time.monotonic):
+    """次の問い合わせまでの秒数。直前にやりとりがあれば短く、無ければ長く。
+
+    「直前」は、この実行の中で最後に発言を処理した時刻(last_activity。無ければ None)と、状態ファイルに残る
+    前の返事の時刻の、どちらかで決める。定時タスクは 1 分ごとに新しいプロセスを起こすので、プロセスの中の時計だけで
+    決めると、起動のたびに「直後」扱いになる(2026-12-27 まではそうなっていて、待ちが無い間も 2 秒おきに問い合わせていた)。
+    """
+    if last_activity is not None and clock() - last_activity < ACTIVE_WINDOW_SECONDS:
+        return ACTIVE_INTERVAL_SECONDS
+    idle = _seconds_since_reply(load_state(state_path), now())
+    if idle is not None and 0 <= idle < ACTIVE_WINDOW_SECONDS:
+        return ACTIVE_INTERVAL_SECONDS
+    return IDLE_INTERVAL_SECONDS
+
+
 def parse_args(argv):
     parser = argparse.ArgumentParser(description="monocore のチャット欄と、この PC の Claude Code をつなぐ")
     parser.add_argument("--env", choices=["remote", "local"], default="remote",
                         help="remote=本番(既定。スマホが見ているのはこちら)/ local=手元の Supabase(開発用)")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--once", action="store_true", help="待ちを1回処理して終わる")
-    mode.add_argument("--for", dest="for_seconds", type=int, help="この秒数だけ見張って終わる(定時タスク用)")
+    mode.add_argument("--for", dest="for_seconds", type=int,
+                      help="起動からこの秒数だけ見張って終わる(定時タスク用)。前の回が働いていたら、終わるのを待って引き継ぐ")
     parser.add_argument("--model", default=DEFAULT_MODEL)
     parser.add_argument("--effort", default=DEFAULT_EFFORT)
     parser.add_argument("--cwd", default=DEFAULT_CWD, help="Claude Code の作業フォルダ(読める範囲になる)")
@@ -531,6 +564,7 @@ def parse_args(argv):
 
 
 def main(argv=None):
+    started = time.monotonic()
     options = parse_args(sys.argv[1:] if argv is None else argv)
     options.claude = find_claude()
     if not options.claude:
@@ -550,9 +584,12 @@ def main(argv=None):
     os.environ["MONOCORE_CHAT_REPO"] = options.repo
     os.environ["MONOCORE_CHAT_LOCAL_EMAIL"] = options.local_email
 
-    lock = acquire_lock(os.path.join(state_dir(), f"{options.env}.lock"))
+    # --for のとき: 前の回がまだ働いていたら、自分の持ち時間の終わりまで、終わるのを待って引き継ぐ。
+    # 持ち時間は起動した時刻から数える(待った分だけ後ろへ延ばすと、次の回との重なりが無くなる)。
+    deadline = None if options.for_seconds is None else started + options.for_seconds
+    lock = acquire_lock(os.path.join(state_dir(), f"{options.env}.lock"), wait_until=deadline)
     if lock is None:
-        return 0  # もう動いている(定時タスクの重なり)。
+        return 0  # ほかの回が働き続けている(--for で待ちきれなかった / --once や常駐で、既に動いている)。
 
     store = ChatStore(url, key, user_id)
     state_path = os.path.join(state_dir(), f"{options.env}.json")
@@ -561,8 +598,7 @@ def main(argv=None):
     except StoreError as e:
         log(f"startup cleanup failed: {e}")
 
-    deadline = None if options.for_seconds is None else time.monotonic() + options.for_seconds
-    last_activity = time.monotonic()
+    last_activity = None
     log(f"start env={options.env} mode={'once' if options.once else ('for' if deadline else 'forever')}")
     while True:
         try:
@@ -573,8 +609,7 @@ def main(argv=None):
             log(f"store error: {e}")
         if options.once or (deadline is not None and time.monotonic() >= deadline):
             return 0
-        active = time.monotonic() - last_activity < ACTIVE_WINDOW_SECONDS
-        time.sleep(ACTIVE_INTERVAL_SECONDS if active else IDLE_INTERVAL_SECONDS)
+        time.sleep(poll_interval(state_path, last_activity))
 
 
 if __name__ == "__main__":

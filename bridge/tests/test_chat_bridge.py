@@ -5,12 +5,13 @@
 - Claude の出力の読み方(道具を使う前の独り言を、最後の返事に混ぜない)
 - 失敗したときに、画面に「答えられなかった」が残ること
 - 許可している道具に、任意のコマンド・書き込み・inbox が紛れ込んでいないこと
+- 定時タスクの回から回への引き継ぎ(待って取るロック)と、問い合わせの間隔(起動のたびに短い間隔へ戻らない)
 """
 
 import json
 import os
 import sys
-from datetime import datetime
+from datetime import datetime, timedelta
 from types import SimpleNamespace
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -266,3 +267,34 @@ def test_history_prints_oldest_first_and_clips_long_bodies(monkeypatch, capsys):
     out = capsys.readouterr().out.splitlines()
     assert "本人: 明日の予定は?" in out[0] and "Claude: " in out[1]
     assert len(out[1]) < 700 and "KEY" not in "".join(out)
+
+
+def test_a_waiting_run_takes_over_the_lock_when_the_previous_run_ends(tmp_path):
+    path = str(tmp_path / "remote.lock")
+    first = cb.acquire_lock(path)
+    assert first is not None
+    # 待たない呼び方(--once・常駐)は、すぐ諦める。
+    assert cb.acquire_lock(path) is None
+    # 待つ呼び方(--for)でも、持ち時間が過ぎたら諦める。
+    ticks = iter([0.0, 0.4, 0.8, 1.2])
+    assert cb.acquire_lock(path, wait_until=1.0, sleep=lambda _s: None, clock=lambda: next(ticks)) is None
+    # 待っている間に前の回が終わったら、引き継ぐ(返事が分の境目をまたいだあとに、空白を作らない)。
+    second = cb.acquire_lock(path, wait_until=10.0, sleep=lambda _s: first.close(), clock=lambda: 0.0)
+    assert second is not None
+    second.close()
+
+
+def test_polling_is_fast_only_right_after_an_exchange(tmp_path):
+    state_path = str(tmp_path / "remote.json")
+    now = datetime(2026, 12, 27, 9, 0, 0)
+    at = lambda seconds_ago: (now - timedelta(seconds=seconds_ago)).isoformat(timespec="seconds")  # noqa: E731
+    # 起動した直後で、前の返事の記録が無い: 長い間隔(起動のたびに短い間隔へ戻らない)。
+    assert cb.poll_interval(state_path, None, now=lambda: now) == cb.IDLE_INTERVAL_SECONDS
+    # 前の回が 30 秒前に返事を書いた: 短い間隔を引き継ぐ。
+    cb.save_state(state_path, {"replied_at": at(30)})
+    assert cb.poll_interval(state_path, None, now=lambda: now) == cb.ACTIVE_INTERVAL_SECONDS
+    # 3 分前の返事: 長い間隔。
+    cb.save_state(state_path, {"replied_at": at(180)})
+    assert cb.poll_interval(state_path, None, now=lambda: now) == cb.IDLE_INTERVAL_SECONDS
+    # この実行の中で発言を処理した直後(返事が失敗して、状態に残らなかったときも短くする)。
+    assert cb.poll_interval(state_path, 100.0, now=lambda: now, clock=lambda: 110.0) == cb.ACTIVE_INTERVAL_SECONDS
