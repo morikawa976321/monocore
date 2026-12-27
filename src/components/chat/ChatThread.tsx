@@ -8,7 +8,7 @@ import type { ChatMessageRow } from '@/src/lib/supabase/queries/chatMessages'
 type Chat = ReturnType<typeof useChat>
 
 // だれの言葉かは、囲みの線の色と、寄せる側・左に空ける余白で示す。どこまでがひとまとまりかは「間隔の差」で示す:
-// 発言とその時刻は 4px、発言と返事は 16px、やりとりどうしは 48px。
+// 発言とその状態は 4px、発言と返事は 16px、やりとりどうしは 48px。
 // PC では、1行が長くなりすぎないところで文を折り返す。長い URL は途中で折り返す(break-words だと、囲みごと列からはみ出す)。
 const BODY = 'whitespace-pre-wrap wrap-anywhere leading-6 sm:max-w-3xl sm:leading-7'
 // 囲みは線だけで、面は塗らない(本人 2026-12-27: 「わたしの発現をアンバーで、AIの発言を白っぽいグレーで囲っておいて。線だけ」)。
@@ -19,19 +19,22 @@ const META = 'text-sm text-neutral-700 dark:text-neutral-300'
 // 気づいてほしい状態(ほかの面の読み込み失敗と同じ色)。
 const NOTICE = 'text-sm text-amber-600 dark:text-amber-400'
 
-/** 自分の発言。右に寄せ、左を空ける。下に時刻を出す。状態は、答えられないときだけ言う(docs/design.md §1-7)。 */
+/**
+ * 自分の発言。右に寄せ、左に時刻を置く(1行目の文字と高さをそろえる。長い発言では、時刻の幅が左の余白になる)。
+ * 状態は、答えられないときだけ下に言う(docs/design.md §1-7)。
+ */
 function Ask({ message, nowMs }: { message: ChatMessageRow; nowMs: number }) {
     const state = messageState(message, nowMs)
     return (
-        <div className="flex flex-col items-end gap-1 pl-12">
-            <p className={`${BODY} ${ASK_FRAME}`}>{message.body}</p>
-            <p className="flex flex-wrap justify-end gap-x-2 text-right">
-                {state === 'unreached' && <span className={NOTICE}>家の PC がまだ受け取っていない。起きたら答える</span>}
-                {state === 'sent' && <span className={META}>送った</span>}
-                <time className={META} dateTime={message.created_at}>
+        <div className="flex flex-col items-end gap-1">
+            <div className="flex max-w-full items-baseline gap-2">
+                <time className={`shrink-0 tabular-nums ${META}`} dateTime={message.created_at}>
                     {clockLabel(message.created_at)}
                 </time>
-            </p>
+                <p className={`min-w-0 ${BODY} ${ASK_FRAME}`}>{message.body}</p>
+            </div>
+            {state === 'unreached' && <p className={`text-right ${NOTICE}`}>家の PC がまだ受け取っていない。起きたら答える</p>}
+            {state === 'sent' && <p className={META}>送った</p>}
         </div>
     )
 }
