@@ -9,6 +9,7 @@ import { Button } from '@/src/components/ui/Button';
 import { useInbox } from '@/src/hooks/useInbox';
 import { useDayNotes } from '@/src/hooks/useDayNotes';
 import { useNow } from '@/src/hooks/useNow';
+import { useReloadOnLostPageFocus } from '@/src/hooks/useReloadOnLostPageFocus';
 import { useSchedules } from '@/src/hooks/useSchedules';
 import { analyzeDays } from '@/src/lib/schedules/free-time';
 import { dateLabelToDateStr } from '@/src/lib/schedules/text-format';
@@ -19,6 +20,7 @@ import { PageHeader } from '@/src/components/layout/PageHeader';
 /** スケジュール一覧・編集ページ。双方向無限スクロール対応。 */
 export default function SchedulesPage() {
     const supabase = useMemo(() => createClient(), []);
+    useReloadOnLostPageFocus();
     const { inboxOpen, setInboxOpen, inboxContent, updateInboxContent, saveInboxNow, hasPendingChanges } =
         useInbox(supabase);
     const {
