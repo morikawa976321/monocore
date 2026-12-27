@@ -205,6 +205,8 @@ CREATE TRIGGER inboxes_record_revision
 
 -- その日の予定を、画面の scheduleRowsToDayContent(src/lib/schedules/text-format.ts)と同じ文字列にする。
 -- 時刻は日本時間に固定する(replace_schedules_for_day_as と同じ前提。migration 20261023240000)。
+-- 開始が同じ行(起床と朝食など)の並びに id を使わない。id は保存のたびに振り直されるので、変えていない予定が
+-- 変わったように見える。並びは画面の読み込み(src/lib/supabase/queries/schedules.ts の getSchedules)と同じにする。
 CREATE FUNCTION public.schedule_day_text(p_user_id UUID, p_start TIMESTAMPTZ, p_end TIMESTAMPTZ)
 RETURNS TEXT
 LANGUAGE sql
@@ -216,7 +218,7 @@ AS $$
         to_char(start_at AT TIME ZONE 'Asia/Tokyo', 'HH24MI')
             || coalesce('-' || to_char(end_at AT TIME ZONE 'Asia/Tokyo', 'HH24MI'), '')
             || ' ' || activity,
-        E'\n' ORDER BY start_at, id
+        E'\n' ORDER BY start_at, end_at NULLS FIRST, activity
     )
     FROM schedules
     WHERE user_id = p_user_id
@@ -225,8 +227,7 @@ AS $$
 $$;
 
 -- その日の予定が最後に変わった時刻。空行を足しただけの保存でも行は入れ直されて schedules.updated_at が進むので、
--- それで「前の保存から10秒以上」を測ると、直後の編集で前からあった予定が残らない。updated_at を進めない方法は
--- 採らない(版だけが進むと、ほかの端末が読み直しの目印で気づけず、次の保存が競合する)。NULL なら updated_at で測る。
+-- それで「前の保存から10秒以上」を測ると、直後の編集で前からあった予定が残らない。NULL なら updated_at で測る。
 ALTER TABLE public.schedule_day_revisions ADD COLUMN content_changed_at TIMESTAMPTZ;
 
 -- 以下の2つは、前後の文字列を取って record_content_revision を呼び、変わった時刻を持つ行を足しただけで、ほかは

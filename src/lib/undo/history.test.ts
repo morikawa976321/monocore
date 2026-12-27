@@ -16,7 +16,7 @@ import {
 function type(history: UndoHistory, ...edits: [string, number][]): UndoHistory {
     let now = history.lastEditAt ?? 1_000_000;
     return edits.reduce(
-        (h, [text, wait]) => recordEdit(h, { before: h.text, after: text, now: (now += wait), isComposing: false }),
+        (h, [text, wait]) => recordEdit(h, { before: h.text, after: text, now: (now += wait), compositionId: null }),
         history,
     );
 }
@@ -35,14 +35,14 @@ describe('区切り', () => {
     });
 
     it('長い読みを変換しても、変換前の読みでは区切らない', () => {
-        const compose = (h: UndoHistory, after: string) =>
-            recordEdit(h, { before: h.text, after, now: 1_000_000, isComposing: true });
-        const typed = type(startHistory(''), ['明日', 0]);
-        const converted = compose(compose(typed, '明日びょういんのよやくをする'), '明日病院の予約をする');
+        const compose = (h: UndoHistory, compositionId: number, after: string, now = 1_000_000) =>
+            recordEdit(h, { before: h.text, after, now, compositionId });
+        const typed = compose(startHistory(''), 1, '明日');
+        const converted = compose(compose(typed, 2, '明日びょういんのよやくをする'), 2, '明日病院の予約をする');
         expect(stepBack(converted)!.text).toBe('');
-        // 全部選んで変換で打ち直したときは、選んでいた分を消す直前で区切る。
-        expect(stepBack(compose(converted, 'あ'))!.text).toBe('');
-        expect(stepBack(compose(type(converted, ['明日病院の予約をする。', 0]), 'あ'))!.text).toBe('明日病院の予約をする。');
+        // 確定した後の次の変換は、ふつうに区切る(確定では本文が変わらず、変換中の編集が続いて見える)。
+        expect(stepBack(compose(converted, 3, '明日病院の予約をするあ', 1_000_000 + PAUSE_MS))!.text).toBe('明日病院の予約をする');
+        expect(stepBack(compose(converted, 3, 'あ'))!.text).toBe('明日病院の予約をする');
     });
 
     it('消えた文字数は、前後の一致を除いて数える', () => {
