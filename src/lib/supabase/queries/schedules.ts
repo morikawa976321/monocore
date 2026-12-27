@@ -7,7 +7,8 @@ type ScheduleDayRevisionRow = Pick<Database['public']['Tables']['schedule_day_re
 /**
  * 指定した時間範囲内のスケジュールを取得する。
  * schedules テーブルから、start_at が options.start_at 以上かつ options.end_at 未満の行を、
- * start_at の昇順で返す。画面が使う activity / start_at / end_at だけを読む（id・user_id・日時の列は使わない）。
+ * start_at の昇順で返す。開始が同じ行の並びは schedule_day_text(migration 20261228020000)と同じにする
+ * (違うと、「1つ戻す」で行の順だけが違う同じ予定に戻る)。画面が使う activity / start_at / end_at だけを読む（id・user_id・日時の列は使わない）。
  */
 export async function getSchedules(
     supabase: SupabaseClient<Database>,
@@ -20,6 +21,8 @@ export async function getSchedules(
         .gte('start_at', start_at)
         .lt('start_at', end_at)
         .order('start_at', { ascending: true })
+        .order('end_at', { ascending: true, nullsFirst: true })
+        .order('activity', { ascending: true })
     return { data, error }
 }
 

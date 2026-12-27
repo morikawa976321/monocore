@@ -5,7 +5,6 @@ import { SaveConflictNotice } from '@/src/components/ui/SaveConflictNotice';
 import { UndoButtons, type UndoControls } from '@/src/components/undo/UndoButtons';
 import type { DayAnalysis } from '@/src/lib/schedules/free-time';
 import { findDayContentIssues, type DayContentIssue, type DayEntry } from '@/src/lib/schedules/text-format';
-import { isComposingChange } from '@/src/lib/undo/composing';
 
 const ISSUE_TEXT: Record<DayContentIssue['kind'], string> = {
     orphan: '時刻の無い行',
@@ -22,10 +21,10 @@ type DaySectionProps = {
     // 今日の位置へスクロールするための参照。
     todayRef?: React.Ref<HTMLElement>;
     // テキスト変更時の通知。
-    onContentChange: (value: string, isComposing: boolean) => void;
+    onContentChange: (value: string) => void;
     // 自由記述メモと変更時の通知。
     note: string;
-    onNoteChange: (value: string, isComposing: boolean) => void;
+    onNoteChange: (value: string) => void;
     onNoteFocus: () => void;
     // 1つ戻す・進む。このカードの欄を最後に触ったときだけ渡す。label は対象の欄の名前。
     undo?: UndoControls & { label: string };
@@ -125,7 +124,7 @@ export function DaySection({
                 <div className="flex flex-col sm:basis-3/5 sm:min-w-0 sm:pr-4">
                     <AutoHeightTextarea
                         value={entry.content}
-                        onChange={(e) => onContentChange(e.target.value, isComposingChange(e))}
+                        onChange={(e) => onContentChange(e.target.value)}
                         onFocus={onFocus}
                         onBlur={onBlur}
                         readOnly={isReadOnly}
@@ -143,7 +142,7 @@ export function DaySection({
                 <div className="flex flex-col sm:basis-2/5 sm:min-w-0 sm:pl-4">
                     <AutoHeightTextarea
                         value={note}
-                        onChange={(e) => onNoteChange(e.target.value, isComposingChange(e))}
+                        onChange={(e) => onNoteChange(e.target.value)}
                         onFocus={onNoteFocus}
                         readOnly={isReadOnly}
                         className={[

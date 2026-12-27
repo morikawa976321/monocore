@@ -23,7 +23,7 @@ export function useReloadOnLostPageFocus(): void {
         };
         record('start');
 
-        let reloadRequested = false;
+        let reloadRequestedAt: number | null = null;
         const handleKeyDown = (e: KeyboardEvent) => {
             const isTextField = e.target instanceof HTMLTextAreaElement && !e.target.readOnly;
             if (!isTypingWithoutPageFocus({ isTrusted: e.isTrusted, isTextField, pageHasFocus: document.hasFocus() })) return;
@@ -32,13 +32,14 @@ export function useReloadOnLostPageFocus(): void {
             if (!canAutoReload(sessionStorage.getItem(LAST_RELOAD_KEY), Date.now())) return;
             record('keydown');
             localStorage.setItem(TRACE_KEY, JSON.stringify(trace));
-            reloadRequested = true;
+            reloadRequestedAt = Date.now();
             window.location.reload();
         };
         // 時刻は、実際にページを離れるときに残す。確認で「このページに留まる」を選んだら再読み込みは起きないので、
-        // 先に残すと、直っていないのに次の再読み込みまで待たされる。
+        // 先に残すと、直っていないのに次の再読み込みまで待たされる。残すのは離れた時刻ではなく求めた時刻。
+        // 留まったあと、だいぶ経ってから普通に離れたときに、いま自動で再読み込みしたことにしないため。
         const handlePageHide = () => {
-            if (reloadRequested) sessionStorage.setItem(LAST_RELOAD_KEY, String(Date.now()));
+            if (reloadRequestedAt !== null) sessionStorage.setItem(LAST_RELOAD_KEY, String(reloadRequestedAt));
         };
         const handleTraced = (e: Event) => {
             if (e.target === window || e.target === document) record(e.type);

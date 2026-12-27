@@ -205,6 +205,8 @@ CREATE TRIGGER inboxes_record_revision
 
 -- その日の予定を、画面の scheduleRowsToDayContent(src/lib/schedules/text-format.ts)と同じ文字列にする。
 -- 時刻は日本時間に固定する(replace_schedules_for_day_as と同じ前提。migration 20261023240000)。
+-- 開始が同じ行(起床と朝食など)の並びに id を使わない。id は保存のたびに振り直されるので、変えていない予定が
+-- 変わったように見える。並びは画面の読み込み(src/lib/supabase/queries/schedules.ts の getSchedules)と同じにする。
 CREATE FUNCTION public.schedule_day_text(p_user_id UUID, p_start TIMESTAMPTZ, p_end TIMESTAMPTZ)
 RETURNS TEXT
 LANGUAGE sql
@@ -216,7 +218,7 @@ AS $$
         to_char(start_at AT TIME ZONE 'Asia/Tokyo', 'HH24MI')
             || coalesce('-' || to_char(end_at AT TIME ZONE 'Asia/Tokyo', 'HH24MI'), '')
             || ' ' || activity,
-        E'\n' ORDER BY start_at, id
+        E'\n' ORDER BY start_at, end_at NULLS FIRST, activity
     )
     FROM schedules
     WHERE user_id = p_user_id
@@ -224,7 +226,11 @@ AS $$
       AND start_at < p_end;
 $$;
 
--- 以下の2つは、前後の文字列を取って record_content_revision を呼ぶ行を足しただけで、ほかは
+-- その日の予定が最後に変わった時刻。空行を足しただけの保存でも行は入れ直されて schedules.updated_at が進むので、
+-- それで「前の保存から10秒以上」を測ると、直後の編集で前からあった予定が残らない。NULL なら updated_at で測る。
+ALTER TABLE public.schedule_day_revisions ADD COLUMN content_changed_at TIMESTAMPTZ;
+
+-- 以下の2つは、前後の文字列を取って record_content_revision を呼び、変わった時刻を持つ行を足しただけで、ほかは
 -- 20260902001000(画面用)・20261023240000(AI 用)のまま。既定予定の書き込み(apply_default_schedules)は、
 -- 行を足すだけで消さないので残さない。
 CREATE OR REPLACE FUNCTION public.replace_schedules_for_day(
@@ -248,6 +254,8 @@ DECLARE
     v_start_at TIMESTAMPTZ;
     v_end_at TIMESTAMPTZ;
     v_old_text TEXT;
+    v_new_text TEXT;
+    v_content_changed_at TIMESTAMPTZ;
     v_old_saved_at TIMESTAMPTZ;
 BEGIN
     v_user_id := auth.uid();
@@ -271,8 +279,8 @@ BEGIN
     VALUES (v_user_id, p_day_key)
     ON CONFLICT (user_id, day_key) DO NOTHING;
 
-    SELECT revision
-    INTO v_current_revision
+    SELECT revision, content_changed_at
+    INTO v_current_revision, v_content_changed_at
     FROM schedule_day_revisions
     WHERE user_id = v_user_id
       AND day_key = p_day_key
@@ -284,10 +292,9 @@ BEGIN
         RETURN -1 - v_current_revision;
     END IF;
 
-    v_old_text := schedule_day_text(v_user_id, p_day_start_utc, p_day_end_utc);
+    v_old_text := coalesce(schedule_day_text(v_user_id, p_day_start_utc, p_day_end_utc), '');
 
-    -- 保存のたびに入れ直すので、いちばん新しい updated_at がその日を最後に保存した時刻になる。
-    SELECT max(updated_at)
+    SELECT coalesce(v_content_changed_at, max(updated_at))
     INTO v_old_saved_at
     FROM schedules
     WHERE user_id = v_user_id
@@ -321,17 +328,15 @@ BEGIN
         VALUES (v_user_id, v_activity, v_start_at, v_end_at);
     END LOOP;
 
+    v_new_text := coalesce(schedule_day_text(v_user_id, p_day_start_utc, p_day_end_utc), '');
     PERFORM record_content_revision(
-        v_user_id,
-        'schedule:' || to_char(p_day_key, 'YYYY-MM-DD'),
-        v_old_text,
-        coalesce(schedule_day_text(v_user_id, p_day_start_utc, p_day_end_utc), ''),
-        v_old_saved_at
+        v_user_id, 'schedule:' || to_char(p_day_key, 'YYYY-MM-DD'), v_old_text, v_new_text, v_old_saved_at
     );
 
     UPDATE schedule_day_revisions
     SET revision = revision + 1,
-        updated_at = now()
+        updated_at = now(),
+        content_changed_at = CASE WHEN v_new_text = v_old_text THEN v_old_saved_at ELSE now() END
     WHERE user_id = v_user_id
       AND day_key = p_day_key
     RETURNING revision INTO v_next_revision;
@@ -361,6 +366,8 @@ DECLARE
     v_start_at TIMESTAMPTZ;
     v_end_at TIMESTAMPTZ;
     v_old_text TEXT;
+    v_new_text TEXT;
+    v_content_changed_at TIMESTAMPTZ;
     v_old_saved_at TIMESTAMPTZ;
 BEGIN
     IF p_user_id IS NULL THEN
@@ -396,8 +403,8 @@ BEGIN
     VALUES (p_user_id, p_day_key)
     ON CONFLICT (user_id, day_key) DO NOTHING;
 
-    SELECT revision
-    INTO v_current_revision
+    SELECT revision, content_changed_at
+    INTO v_current_revision, v_content_changed_at
     FROM schedule_day_revisions
     WHERE user_id = p_user_id
       AND day_key = p_day_key
@@ -407,9 +414,9 @@ BEGIN
         RETURN -1 - v_current_revision;
     END IF;
 
-    v_old_text := schedule_day_text(p_user_id, v_day_start_utc, v_day_end_utc);
+    v_old_text := coalesce(schedule_day_text(p_user_id, v_day_start_utc, v_day_end_utc), '');
 
-    SELECT max(updated_at)
+    SELECT coalesce(v_content_changed_at, max(updated_at))
     INTO v_old_saved_at
     FROM schedules
     WHERE user_id = p_user_id
@@ -443,17 +450,15 @@ BEGIN
         VALUES (p_user_id, v_activity, v_start_at, v_end_at, 'agent');
     END LOOP;
 
+    v_new_text := coalesce(schedule_day_text(p_user_id, v_day_start_utc, v_day_end_utc), '');
     PERFORM record_content_revision(
-        p_user_id,
-        'schedule:' || to_char(p_day_key, 'YYYY-MM-DD'),
-        v_old_text,
-        coalesce(schedule_day_text(p_user_id, v_day_start_utc, v_day_end_utc), ''),
-        v_old_saved_at
+        p_user_id, 'schedule:' || to_char(p_day_key, 'YYYY-MM-DD'), v_old_text, v_new_text, v_old_saved_at
     );
 
     UPDATE schedule_day_revisions
     SET revision = revision + 1,
-        updated_at = now()
+        updated_at = now(),
+        content_changed_at = CASE WHEN v_new_text = v_old_text THEN v_old_saved_at ELSE now() END
     WHERE user_id = p_user_id
       AND day_key = p_day_key
     RETURNING revision INTO v_next_revision;

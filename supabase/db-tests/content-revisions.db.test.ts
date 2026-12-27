@@ -16,6 +16,7 @@ import { randomUUID } from 'node:crypto'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { dayContentToScheduleItems, scheduleRowsToDayContent } from '@/src/lib/schedules/text-format'
+import { getSchedules } from '@/src/lib/supabase/queries/schedules'
 
 function supabaseJson(args: string): Record<string, unknown> | null {
     const result = spawnSync(`npx supabase ${args}`, { shell: true, encoding: 'utf8' })
@@ -133,7 +134,8 @@ describe.skipIf(!status)('content_revisions', () => {
     })
 
     it('予定: 画面と同じ文字列を残し、競合して書かなかったときは残さない', async () => {
-        const content = '0700 起床\n1000-1130 打ち合わせ\n資料を持つ\n2300-2359 消灯'
+        // 開始が同じ2行の順も、保存のたびに入れ替わらない。
+        const content = '0700 起床\n0700-0730 朝食\n1000-1130 打ち合わせ\n資料を持つ\n2300-2359 消灯'
         const save = (revision: number, text: string) =>
             member.rpc('replace_schedules_for_day', {
                 p_day_key: DAY,
@@ -144,7 +146,7 @@ describe.skipIf(!status)('content_revisions', () => {
             })
         expect((await save(0, content)).data).toBe(1)
 
-        const { data: rows } = await member.from('schedules').select('activity,start_at,end_at').order('start_at')
+        const { data: rows } = await getSchedules(member, DAY_START, DAY_END)
         expect(scheduleRowsToDayContent(rows ?? [], DAY, TZ)).toBe(content)
 
         expect((await save(0, '')).data).toBe(-2) // 競合
@@ -159,12 +161,27 @@ describe.skipIf(!status)('content_revisions', () => {
         const { data, error } = await admin.rpc('replace_schedules_for_day_as', {
             p_user_id: userId,
             p_day_key: DAY,
-            p_items: dayContentToScheduleItems(DAY, '0700 起床\n0800-0830 散歩', TZ),
+            p_items: dayContentToScheduleItems(DAY, '0700 起床\n0700-0730 朝食', TZ),
             p_expected_revision: 3,
         })
         expect(error).toBeNull()
         expect(data).toBe(4)
         expect(await revisions(`schedule:${DAY}`)).toEqual([`${content}灯`, '0700 起床'])
+
+        // 空行を足しただけの保存は変わった時刻を進めないので、続く編集で前からあった予定が残る。
+        const aged = await admin
+            .from('schedule_day_revisions')
+            .update({ content_changed_at: minuteAgo() })
+            .eq('user_id', userId)
+            .eq('day_key', DAY)
+        expect(aged.error).toBeNull()
+        const breakfast = '0700 起床\n0700-0730 朝食'
+        for (let revision = 4; revision < 10; revision += 1) {
+            expect((await save(revision, `${breakfast}\n`)).data).toBe(revision + 1)
+        }
+        expect((await save(10, `${breakfast}と`)).data).toBe(11)
+        expect((await save(11, `${breakfast}と薬`)).data).toBe(12) // 続けて打っている
+        expect(await revisions(`schedule:${DAY}`)).toEqual([`${content}灯`, '0700 起床', breakfast])
     })
 
     it('他人の履歴は見えず、直接は書けず、内部の関数は呼べない', async () => {

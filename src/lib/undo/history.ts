@@ -22,8 +22,8 @@ export type UndoHistory = {
     future: readonly string[];
     /** 最後に編集した時刻(ms)。戻す・進むの直後と、まだ編集していない間は null(次の編集で必ず区切る)。 */
     lastEditAt: number | null;
-    /** 最後の編集が日本語入力の変換中のものだったか。 */
-    isComposing: boolean;
+    /** 最後の編集をした日本語入力の変換の番号。変換中でなければ null。 */
+    compositionId: number | null;
     /** past を使い切った後の戻り先。DB から1つ先に読んでおく。none はもう無い。 */
     older: OlderRevision | 'unread' | 'loading' | 'none';
     /** この id より古い版を次に読む。null なら最新から。 */
@@ -31,7 +31,7 @@ export type UndoHistory = {
 };
 
 export function startHistory(text: string): UndoHistory {
-    return { text, past: [], future: [], lastEditAt: null, isComposing: false, older: 'unread', olderBefore: null };
+    return { text, past: [], future: [], lastEditAt: null, compositionId: null, older: 'unread', olderBefore: null };
 }
 
 /**
@@ -52,13 +52,14 @@ export function replacedCharCount(before: string, after: string): number {
     return before.length - prefix - suffix;
 }
 
-type Edit = { before: string; after: string; now: number; isComposing: boolean };
+/** compositionId は変換1つごとに違う番号。確定した後の次の変換は別の番号になり、ふつうに区切られる。 */
+type Edit = { before: string; after: string; now: number; compositionId: number | null };
 
-export function recordEdit(history: UndoHistory, { before, after, now, isComposing }: Edit): UndoHistory {
+export function recordEdit(history: UndoHistory, { before, after, now, compositionId }: Edit): UndoHistory {
     const base = syncText(history, before);
     if (before === after) return base;
     // 1つの変換の途中では区切らない。長い読みを漢字にすると読みが丸ごと置き換わるので、区切ると変換前の読みに戻ってしまう。
-    const isSameComposition = base.isComposing && isComposing;
+    const isSameComposition = compositionId !== null && base.compositionId === compositionId;
     const isNewStep =
         base.lastEditAt === null
         || (!isSameComposition
@@ -69,7 +70,7 @@ export function recordEdit(history: UndoHistory, { before, after, now, isComposi
         past: isNewStep ? [...base.past, before] : base.past,
         future: [],
         lastEditAt: now,
-        isComposing,
+        compositionId,
     };
 }
 
@@ -101,7 +102,7 @@ export function stepBack(history: UndoHistory): UndoHistory | null {
         past: [],
         future,
         lastEditAt: null,
-        isComposing: false,
+        compositionId: null,
         older: 'unread',
         olderBefore: history.older.id,
     };

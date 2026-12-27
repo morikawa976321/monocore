@@ -73,8 +73,10 @@ export default function SchedulesPage() {
     });
 
     const undoHistory = useUndoHistory(supabase, (target) => {
+        // 編集できない条件は、下の InboxPanel と DaySection の isReadOnly と同じにする。閉じた inbox は、見えないまま
+        // 書き換えないように戻さない。
+        if (target === 'inbox') return inboxOpen && !isInitialSyncing ? inboxContent : null;
         if (isEditLocked) return null;
-        if (target === 'inbox') return inboxContent;
         const day = target.slice(target.indexOf(':') + 1);
         if (target.startsWith('note:')) return notes.get(day) ?? '';
         return entries.find((entry) => dateLabelToDateStr(entry.dateLabel) === day)?.content ?? null;
@@ -246,15 +248,15 @@ export default function SchedulesPage() {
                                 isToday={dateStr === todayStr}
                                 todayRef={todaySectionRef}
                                 isReadOnly={isEditLocked}
-                                onContentChange={(value, isComposing) => {
+                                onContentChange={(value) => {
                                     if (isEditLocked) return;
-                                    undoHistory.recordEdit(scheduleTarget, entry.content, value, isComposing);
+                                    undoHistory.recordEdit(scheduleTarget, entry.content, value);
                                     applyContent(value);
                                 }}
                                 note={note}
-                                onNoteChange={(value, isComposing) => {
+                                onNoteChange={(value) => {
                                     if (isEditLocked) return;
-                                    undoHistory.recordEdit(noteTarget, note, value, isComposing);
+                                    undoHistory.recordEdit(noteTarget, note, value);
                                     applyNote(value);
                                 }}
                                 onNoteFocus={() => touchField(noteTarget, note)}
@@ -302,8 +304,8 @@ export default function SchedulesPage() {
                 {inboxOpen && (
                     <InboxPanel
                         content={inboxContent}
-                        onContentChange={(value, isComposing) => {
-                            undoHistory.recordEdit('inbox', inboxContent, value, isComposing);
+                        onContentChange={(value) => {
+                            undoHistory.recordEdit('inbox', inboxContent, value);
                             updateInboxContent(value);
                         }}
                         undo={undoControls('inbox', inboxContent, updateInboxContent)}
