@@ -53,7 +53,7 @@ export async function getScheduleDayNotesStamp(
 }
 
 /**
- * 指定日のメモの読み書き。版は updated_at(BEFORE UPDATE のトリガーが書き込みのたびに変える)。user_id は
+ * 指定日のメモの読み書き。版は updated_at(BEFORE UPDATE のトリガーが、本文の変わる書き込みのたびに変える)。user_id は
  * RLS と DEFAULT auth.uid() が決める。
  */
 export function scheduleDayNoteTextStore(supabase: SupabaseClient<Database>, dayKey: string): TextStore {

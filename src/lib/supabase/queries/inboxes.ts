@@ -24,7 +24,7 @@ export async function getInboxUpdatedAt(
 }
 
 /**
- * Inbox の本文の読み書き。版は updated_at(BEFORE UPDATE のトリガーが書き込みのたびに変える)。行は1ユーザー1行で、
+ * Inbox の本文の読み書き。版は updated_at(BEFORE UPDATE のトリガーが、本文の変わる書き込みのたびに変える)。行は1ユーザー1行で、
  * user_id は RLS と DEFAULT auth.uid() が決める。
  */
 export function inboxTextStore(supabase: SupabaseClient<Database>): TextStore {
