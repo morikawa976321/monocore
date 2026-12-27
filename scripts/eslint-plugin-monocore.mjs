@@ -104,6 +104,12 @@ export function findTailwindViolations(text) {
             problems.push(`${token}: 装飾のアニメーションは使わない(README-design §10-6)`);
         }
     }
+    // z-* の無い fixed は、DOM で後ろにある relative・absolute の要素(スクロールする中身)が上に描かれ、タップも奪われる
+    // (2026-12-28: スマホの右下のボタンに3色の帯が重なった)。1語だけの 'fixed' は style.position の値なので見ない。
+    const utilities = tokens.map((token) => splitVariants(token).utility);
+    if (tokens.length > 1 && utilities.includes('fixed') && !utilities.some((u) => /^z-/.test(u))) {
+        problems.push('fixed: 重なりの段(z-*)が同じ文字列に無い。ページ内の固定の補助要素は z-10(README-design §9)');
+    }
     return problems;
 }
 

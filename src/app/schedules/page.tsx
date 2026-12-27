@@ -143,7 +143,7 @@ export default function SchedulesPage() {
             <div className="h-1 sm:h-4 shrink-0" aria-hidden="true" />
 
             <div className="flex-1 overflow-hidden relative">
-                <div className="sm:hidden fixed right-4 bottom-4 flex gap-2">
+                <div className="sm:hidden fixed right-4 bottom-4 z-10 flex gap-2">
                     <Button
                         onClick={handleUsageToggle}
                         color="secondary"
