@@ -107,7 +107,7 @@ export function scheduleRowsToDayContent(
 ): string {
     const forDay = rows
         .filter((r) => utcToLocalTime(r.start_at, timezone).date === dateStr)
-        .sort((a, b) => (a.start_at < b.start_at ? -1 : 1));
+        .sort((a, b) => (a.start_at === b.start_at ? 0 : a.start_at < b.start_at ? -1 : 1));
     const parts: string[] = [];
     for (const row of forDay) {
         const start = utcToLocalTime(row.start_at, timezone);
