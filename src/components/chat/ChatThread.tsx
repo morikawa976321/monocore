@@ -7,11 +7,13 @@ import type { ChatMessageRow } from '@/src/lib/supabase/queries/chatMessages'
 
 type Chat = ReturnType<typeof useChat>
 
-// 発言も返事も、枠や面で囲まない(本人 2026-12-25: 「発言を囲う必要はない。余白・遠近で区別して」)。
-// だれの言葉かは「寄せる側と、左に空ける余白」で、どこまでがひとまとまりかは「間隔の差」で示す:
+// だれの言葉かは、囲みの線の色と、寄せる側・左に空ける余白で示す。どこまでがひとまとまりかは「間隔の差」で示す:
 // 発言とその時刻は 4px、発言と返事は 16px、やりとりどうしは 48px。
-// PC では、1行が長くなりすぎないところで文を折り返す。
-const BODY = 'whitespace-pre-wrap break-words leading-6 sm:max-w-3xl sm:leading-7'
+// PC では、1行が長くなりすぎないところで文を折り返す。長い URL は途中で折り返す(break-words だと、囲みごと列からはみ出す)。
+const BODY = 'whitespace-pre-wrap wrap-anywhere leading-6 sm:max-w-3xl sm:leading-7'
+// 囲みは線だけで、面は塗らない(本人 2026-12-27: 「わたしの発現をアンバーで、AIの発言を白っぽいグレーで囲っておいて。線だけ」)。
+const ASK_FRAME = 'rounded border border-amber-500 px-4 py-2 dark:border-amber-400'
+const ANSWER_FRAME = 'rounded border border-neutral-400 px-4 py-2 dark:border-neutral-300'
 // 時刻・状態などの補足(ほかの面のメタ情報と同じ色)。
 const META = 'text-sm text-neutral-700 dark:text-neutral-300'
 // 気づいてほしい状態(ほかの面の読み込み失敗と同じ色)。
@@ -22,7 +24,7 @@ function Ask({ message, nowMs }: { message: ChatMessageRow; nowMs: number }) {
     const state = messageState(message, nowMs)
     return (
         <div className="flex flex-col items-end gap-1 pl-12">
-            <p className={BODY}>{message.body}</p>
+            <p className={`${BODY} ${ASK_FRAME}`}>{message.body}</p>
             <p className="flex flex-wrap justify-end gap-x-2 text-right">
                 {state === 'unreached' && <span className={NOTICE}>家の PC がまだ受け取っていない。起きたら答える</span>}
                 {state === 'sent' && <span className={META}>送った</span>}
@@ -41,7 +43,9 @@ function Answer({ message, nowMs }: { message: ChatMessageRow; nowMs: number }) 
     const text = message.body
     return (
         <div className="flex flex-col items-start gap-2">
-            {text !== '' && <p className={state === 'error' ? `${BODY} text-amber-600 dark:text-amber-400` : BODY}>{text}</p>}
+            {text !== '' && (
+                <p className={`${BODY} ${ANSWER_FRAME} ${state === 'error' ? 'text-amber-600 dark:text-amber-400' : ''}`}>{text}</p>
+            )}
             {isWorking && (
                 <p className={`flex items-center gap-2 ${META}`}>
                     <LoadingIndicator label="返事を書いている" />
@@ -113,8 +117,8 @@ function useStickToBottom(messages: ChatMessageRow[]) {
 }
 
 /**
- * 会話の本体。列の幅は、ほかの面(Schedules・News)と下の入力欄と同じ。返事の左端は入力欄の左端に、
- * 発言の右端は送るボタンの右端にそろう。
+ * 会話の本体。列の幅は、ほかの面(Schedules・News)と下の入力欄と同じ。返事の囲みの左端は入力欄の左端に、
+ * 発言の囲みの右端は送るボタンの右端にそろう。
  * 日が変わったところに、Schedules と同じ書式の日付を置く。日付は、あとに続くやりとりの側に寄せる。
  */
 export function ChatThread({ chat }: { chat: Chat }) {

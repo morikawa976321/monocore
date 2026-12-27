@@ -44,6 +44,7 @@ AIコーディングエージェントは、本ガイドラインに記載され
   - **内部の区切り線** (header の下線・footer の上線・ドロワーやサイドバーの縁・テーブル罫線・`hr`・`h2` の下線): `border-neutral-300` / Dark: `border-neutral-700`
   - **オーバーレイの小箱** (暗転した背景の上に浮く「同期中…」等): `border-neutral-300` / Dark: `border-neutral-700`。背景が暗転しているぶん枠は弱くてよい
   - **Focus/Active**: `focus:border-neutral-400` / Dark: `focus:border-neutral-600`（入力欄など、平常時が300/700のものに当てる）
+  - **チャットの発言の囲み**（線だけで、面は塗らない。本人指定 2026-12-27）: 本人の発言は `border-amber-500` / Dark: `border-amber-400`、返事は `border-neutral-400` / Dark: `border-neutral-300`。暗い画面の返事だけ、囲みの外枠より明るい
   - ボタンはこの表に含めない。**ボタンは必ず `components/ui/Button` を使う**（§8）。単独で立つ操作要素（FAB・全幅トグル等）も `<button>` である限り Button の `color`（primary / secondary / danger / ghost / link）で表現し、「囲みの外枠」トークンは Card / Section / Panel のような非操作コンテナ専用とする
 
 - **テキスト (Text)**
