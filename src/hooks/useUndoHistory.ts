@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { getPreviousContentRevision, type RevisionTarget } from '@/src/lib/supabase/queries/content-revisions';
 import {
@@ -18,21 +18,31 @@ type UseUndoHistoryReturn = {
     touch: (target: RevisionTarget, text: string) => void;
     /** 人が編集したとき。本文を書き換える側とは別に呼ぶ。 */
     recordEdit: (target: RevisionTarget, before: string, after: string, isComposing: boolean) => void;
-    /** 1つ戻した本文。戻り先が無い・読めない・待つ間に編集されたら null。画面への反映と保存は呼び出し側が行う。 */
+    /** 1つ戻した本文。戻り先が無い・読めない・待つ間に本文が変わったら null。画面への反映と保存は呼び出し側が行う。 */
     undo: (target: RevisionTarget, text: string) => Promise<string | null>;
     redo: (target: RevisionTarget, text: string) => string | null;
     available: (target: RevisionTarget, text: string) => { canUndo: boolean; canRedo: boolean };
     undoError: string | null;
 };
 
-/** 予定・日次メモ・inbox の「1つ戻す・進む」。規則は src/lib/undo/history.ts。 */
-export function useUndoHistory(supabase: SupabaseClient<Database>): UseUndoHistoryReturn {
+/**
+ * 予定・日次メモ・inbox の「1つ戻す・進む」。規則は src/lib/undo/history.ts。
+ * readText は今の画面の本文を返す(編集できない間は null)。DB から読むのを待った後に、本文が変わっていないかを見る。
+ */
+export function useUndoHistory(
+    supabase: SupabaseClient<Database>,
+    readText: (target: RevisionTarget) => string | null
+): UseUndoHistoryReturn {
     const [histories, setHistories] = useState<ReadonlyMap<RevisionTarget, UndoHistory>>(() => new Map());
     // 通信を待った後も最新の履歴を読むためのバッファ。
     const historiesRef = useRef(histories);
     // 読み込み中の約束。続けて押されたときは、二重に読まずにこれを待つ。
     const loadsRef = useRef(new Map<RevisionTarget, Promise<boolean>>());
     const [undoError, setUndoError] = useState<string | null>(null);
+    const readTextRef = useRef(readText);
+    useEffect(() => {
+        readTextRef.current = readText;
+    });
 
     const put = useCallback((target: RevisionTarget, history: UndoHistory) => {
         const next = new Map(historiesRef.current).set(target, history);
@@ -86,22 +96,31 @@ export function useUndoHistory(supabase: SupabaseClient<Database>): UseUndoHisto
 
     const record = useCallback(
         (target: RevisionTarget, before: string, after: string, isComposing: boolean) => {
-            put(target, recordEdit(current(target, before), { before, after, now: Date.now(), isComposing }));
+            const history = current(target, before);
+            const isRestarted = history !== historiesRef.current.get(target);
+            put(target, recordEdit(history, { before, after, now: Date.now(), isComposing }));
+            // 読み直しで履歴が最初からになった後の編集。この編集が保存されて版になる前に、その前の版を読んでおく。
+            if (isRestarted) void loadOlder(target);
         },
-        [current, put]
+        [current, loadOlder, put]
     );
 
     const undo = useCallback(
         async (target: RevisionTarget, text: string): Promise<string | null> => {
             setUndoError(null);
-            let stepped = stepBack(put(target, current(target, text)));
+            const pressed = put(target, current(target, text));
+            let stepped = stepBack(pressed);
             if (!stepped) {
                 if (!(await loadOlder(target))) {
                     setUndoError('前の内容を読み込めませんでした。');
                     return null;
                 }
+                // 待つ間に編集・読み直し・別の「戻す」で本文が変わっていたら、新しい方を古い版で上書きしない。
                 const latest = historiesRef.current.get(target);
-                stepped = latest?.text === text ? stepBack(latest) : null;
+                if (latest?.text !== text || latest.past !== pressed.past || readTextRef.current(target) !== text) {
+                    return null;
+                }
+                stepped = stepBack(latest);
             }
             if (!stepped) return null;
             put(target, stepped);

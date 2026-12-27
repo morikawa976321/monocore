@@ -120,12 +120,12 @@ export function stepForward(history: UndoHistory): UndoHistory | null {
 }
 
 /**
- * DB から読んだ1つ前の版を受け取る。手元のいちばん古い本文と同じ版は、戻っても何も変わらないので飛ばす
- * (unread に戻るので、続けて次を読む)。
+ * DB から読んだ1つ前の版を受け取る。手元で行き来できる本文と同じ版は飛ばす(unread に戻るので、続けて次を読む)。
+ * 画面を開いてからの保存や、戻したことの保存も版になるので、飛ばさないと戻している途中で新しい方へ逆戻りする。
  */
 export function receiveOlder(history: UndoHistory, revision: OlderRevision | null): UndoHistory {
     if (!revision) return { ...history, older: 'none' };
-    const oldest = history.past[0] ?? history.text;
-    if (revision.content === oldest) return { ...history, older: 'unread', olderBefore: revision.id };
+    const isReachable = [history.text, ...history.past, ...history.future].includes(revision.content);
+    if (isReachable) return { ...history, older: 'unread', olderBefore: revision.id };
     return { ...history, older: revision };
 }

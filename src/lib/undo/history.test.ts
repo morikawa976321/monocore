@@ -86,10 +86,13 @@ describe('DB の版へ続ける', () => {
         expect(stepForward(stepForward(older)!)!.text).toBe('今日も');
     });
 
-    // 開いた後の保存で、開いたときの本文がもう DB に残っていることがある。
-    it('手元のいちばん古い本文と同じ版は飛ばして、次を読む', () => {
-        const h = type(startHistory('今日'), ['今日も', 0]);
-        expect(receiveOlder(h, { id: 9, content: '今日' })).toMatchObject({ older: 'unread', olderBefore: 9 });
+    // 開いた後の保存も DB の版になる。飛ばさないと、戻している途中で新しい方へ逆戻りする。
+    it('手元で行き来できる本文と同じ版は飛ばして、次を読む', () => {
+        const h = stepBack(type(startHistory('a'), ['b', 0], ['c', PAUSE_MS]))!;
+        for (const content of ['a', 'b', 'c']) {
+            expect(receiveOlder(h, { id: 9, content })).toMatchObject({ older: 'unread', olderBefore: 9 });
+        }
+        expect(receiveOlder(h, { id: 8, content: 'z' }).older).toEqual({ id: 8, content: 'z' });
     });
 
     it('編集以外で本文が置き換わったら、手元の分を捨てて DB の最新の版から読む', () => {

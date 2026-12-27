@@ -60,7 +60,13 @@ export default function SchedulesPage() {
         saveInboxNow,
     });
 
-    const undoHistory = useUndoHistory(supabase);
+    const undoHistory = useUndoHistory(supabase, (target) => {
+        if (isEditLocked) return null;
+        if (target === 'inbox') return inboxContent;
+        const day = target.slice(target.indexOf(':') + 1);
+        if (target.startsWith('note:')) return notes.get(day) ?? '';
+        return entries.find((entry) => dateLabelToDateStr(entry.dateLabel) === day)?.content ?? null;
+    });
     // 最後に触った日カードの欄。「1つ戻す」はこの欄に効き、このカードにだけ出す。
     const [touchedTarget, setTouchedTarget] = useState<RevisionTarget | null>(null);
     const touchField = (target: RevisionTarget, text: string) => {

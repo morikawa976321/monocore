@@ -98,6 +98,7 @@ describe.skipIf(!status)('content_revisions', () => {
             .insert({ user_id: userId, day_key: DAY, body: '牛乳を買う', updated_at: minuteAgo() })
         expect(error).toBeNull()
 
+        await setNote(member, '牛乳を買う') // 変わらない保存(開いて閉じただけ)は、時刻を進めない
         await setNote(member, '牛乳を買う。') // 1分ぶりの編集 → 直前を残す
         await setNote(member, '牛乳を買う。切符を受け取る') // 続けて打っている → 残さない
         await setNote(member, '牛乳を買う。切符を受け取る') // 変わっていない → 残さない
