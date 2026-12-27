@@ -12,7 +12,7 @@
 
 | ルート | 役割 |
 | :--- | :--- |
-| `/schedules` | 予定の一覧・編集。日別メモ欄と、Inbox のモーダルを同居。日カードの見出しに睡眠・非自由・自由の3色の帯 |
+| `/schedules` | 予定の一覧・編集。日別メモ欄と、Inbox のモーダルを同居。予定・メモ・inbox は「1つ戻す」で何段でも戻せる。日カードの見出しに睡眠・非自由・自由の3色の帯 |
 | `/weather` | 指定した地点（テーブル `weather_locations` の先頭の1件。`sort_order` が最小、同点は作った順。ブラウザが読む。行が無ければ東京駅）の1時間ごとの天気（今の時刻から明日の終わりまで）と14日間の週間予報（読み取り専用） |
 | `/news` | RSS で集めた記事の一覧（ソース別。読み取り専用） |
 | `/chat` | この PC の Claude Code と話すチャット欄。発言は表 `chat_messages` に入り、PC で動くブリッジ(別のリポジトリ `now`)が Claude Code に渡して、返事を同じ表に書く(`docs/chat.md`) |
@@ -141,6 +141,7 @@ monocore は AI 活用基盤（context-engine）の**人間向け窓口**であ�
 | `schedules` | 画面 / AI スキル | monocore |
 | `schedule_day_notes` / `schedule_day_revisions` | 画面 | monocore |
 | `inboxes` | 画面（単一 TEXT blob） | monocore |
+| `content_revisions` | DB のトリガーと関数だけ（予定・日次メモ・inbox を書き換える直前の本文。「1つ戻す」が読む。`docs/decisions.md`「1つ戻す・進む」） | monocore |
 | `finance_events` | 画面（`/finance`。計画イベント） | monocore |
 | `finance_measurements` | 画面（`/finance`。月末の Cash・NISA 実測） | monocore |
 | `weather_locations` | 本人が SQL エディタか `service_role` のスクリプトで入れる。どちらも `auth.uid()` が NULL なので **`user_id` を明示する**（省略すると `23502`。`docs/database.md` §1）。画面は未実装。`/weather` が先頭の1件（`sort_order` 最小、同点は作った順）を読む。複数地点の切り替えの画面は無い(monocore#5) | monocore |

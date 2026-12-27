@@ -107,6 +107,30 @@ export type Database = {
           },
         ]
       }
+      content_revisions: {
+        Row: {
+          content: string
+          id: number
+          saved_at: string
+          target: string
+          user_id: string
+        }
+        Insert: {
+          content: string
+          id?: never
+          saved_at: string
+          target: string
+          user_id: string
+        }
+        Update: {
+          content?: string
+          id?: never
+          saved_at?: string
+          target?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       default_schedule_applications: {
         Row: {
           applied_at: string

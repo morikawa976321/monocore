@@ -1,7 +1,7 @@
 import type { ButtonHTMLAttributes, Ref } from 'react';
 
 type ButtonColor = 'primary' | 'secondary' | 'danger' | 'ghost' | 'link';
-type ButtonSize = 'md' | 'icon' | 'fab' | 'nav' | 'link';
+type ButtonSize = 'md' | 'icon' | 'compact' | 'fab' | 'nav' | 'link';
 
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
     color?: ButtonColor;
@@ -32,6 +32,8 @@ const sizeClassNames: Record<ButtonSize, string> = {
     md: 'justify-center gap-2 rounded-sm font-medium px-4 py-2',
     // アイコンのみの正方形(32px)。ゴーストの close/undo アイコン用。
     icon: 'justify-center rounded-sm font-medium w-8 h-8 p-0',
+    // icon と同じ高さ(32px)で、アイコンに短いラベルを添える。見出し行やモーダルの下端の「戻す」用。
+    compact: 'justify-center gap-1 rounded-sm font-medium h-8 px-2 py-0',
     // アイコンのみの正方形(48px)。FAB用。
     fab: 'justify-center rounded-sm font-medium w-12 h-12 p-0',
     // 全幅・左寄せのナビ行 / 開閉バー。gap/文字サイズ/group-hover挙動は呼び出し側のclassNameで足す

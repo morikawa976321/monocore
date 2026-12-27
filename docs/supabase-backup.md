@@ -110,15 +110,16 @@ unset RESTORE_DATA_ONLY
 
 ## 部分的な復元
 
-### inbox の直前の内容
+### 予定・日次メモ・inbox の過去の内容
 
-`inboxes` は UPDATE 直前の `content` を `inbox_revisions` に退避している（直近 50 件。migration `20260830010000`）。空保存などで消えた直前の値は次で取り戻せる:
+書き換える直前の本文を `content_revisions` に残している（inbox は 200 件、予定とメモは1日につき各 50 件。migration `20261228020000`。規則は `docs/decisions.md`「1つ戻す・進む」）。ふつうは画面の「1つ戻す」で戻せる。直接読むとき:
 
 ```sql
-SELECT content FROM inbox_revisions WHERE user_id = '<uuid>' ORDER BY revised_at DESC LIMIT 1;
+-- target は 'inbox' / 'note:YYYY-MM-DD' / 'schedule:YYYY-MM-DD'
+SELECT id, saved_at, content FROM content_revisions WHERE user_id = '<uuid>' AND target = 'inbox' ORDER BY id DESC LIMIT 5;
 ```
 
-`schedule_day_revisions` は名前が似ているが楽観ロック用のカウンタで、過去の内容は持たない。他のテーブルで「過去の値を読み返したい」要求が出たときの雛形は `record_inbox_revision()` トリガーの方。
+`schedule_day_revisions` は名前が似ているが楽観ロック用のカウンタで、過去の内容は持たない。他のテーブルで「過去の値を読み返したい」要求が出たときの雛形は `record_text_revision()` トリガーの方。
 
 ### バックアップが無いとき — dead tuple からの復元
 
