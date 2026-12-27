@@ -21,8 +21,17 @@ import { PageHeader } from '@/src/components/layout/PageHeader';
 export default function SchedulesPage() {
     const supabase = useMemo(() => createClient(), []);
     useReloadOnLostPageFocus();
-    const { inboxOpen, setInboxOpen, inboxContent, updateInboxContent, saveInboxNow, hasPendingChanges } =
-        useInbox(supabase);
+    const {
+        inboxOpen,
+        setInboxOpen,
+        inboxContent,
+        updateInboxContent,
+        saveInboxNow,
+        hasPendingChanges,
+        hasInboxConflict,
+        overwriteInbox,
+        loadLatestInbox,
+    } = useInbox(supabase);
     const {
         notes,
         loadNotes,
@@ -30,6 +39,9 @@ export default function SchedulesPage() {
         flushPendingNoteSaves,
         hasPendingNoteChanges,
         noteError,
+        noteConflictDays,
+        overwriteNote,
+        loadLatestNote,
     } = useDayNotes(supabase);
     const {
         todayStr,
@@ -113,6 +125,12 @@ export default function SchedulesPage() {
                 {noteError && (
                     <span className="text-sm text-amber-600 dark:text-amber-400">{noteError}</span>
                 )}
+                {/* 閉じたときの保存で競合が分かることがあるので、パネルの外にも出す。 */}
+                {hasInboxConflict && !inboxOpen && (
+                    <span className="text-sm text-amber-600 dark:text-amber-400">
+                        Inbox の保存を止めています(別の場所で更新)
+                    </span>
+                )}
                 <div className="hidden sm:inline-flex">
                     <Button
                         onClick={handleUsageToggle}
@@ -194,6 +212,9 @@ export default function SchedulesPage() {
                                 if (isEditLocked) return;
                                 updateNote(dateLabelToDateStr(entry.dateLabel), value);
                             }}
+                            hasNoteConflict={noteConflictDays.has(dateLabelToDateStr(entry.dateLabel))}
+                            onOverwriteNote={() => overwriteNote(dateLabelToDateStr(entry.dateLabel))}
+                            onLoadLatestNote={() => loadLatestNote(dateLabelToDateStr(entry.dateLabel))}
                             onFocus={() => focusDay(entry.dateLabel)}
                             onBlur={() => blurDay(entry.dateLabel)}
                             nowMinutes={now?.nowMinutes}
@@ -226,6 +247,9 @@ export default function SchedulesPage() {
                         content={inboxContent}
                         onContentChange={updateInboxContent}
                         isReadOnly={isInitialSyncing}
+                        hasConflict={hasInboxConflict}
+                        onOverwrite={overwriteInbox}
+                        onLoadLatest={loadLatestInbox}
                         onClose={() => {
                             saveInboxNow();
                             setInboxOpen(false);

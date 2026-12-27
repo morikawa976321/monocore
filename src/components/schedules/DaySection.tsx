@@ -3,6 +3,7 @@ import { Undo2 } from 'lucide-react';
 import { FreeTimeStrip } from '@/src/components/schedules/FreeTimeStrip';
 import { AutoHeightTextarea } from '@/src/components/schedules/AutoHeightTextarea';
 import { Button } from '@/src/components/ui/Button';
+import { SaveConflictNotice } from '@/src/components/ui/SaveConflictNotice';
 import type { DayAnalysis } from '@/src/lib/schedules/free-time';
 import { findDayContentIssues, type DayContentIssue, type DayEntry } from '@/src/lib/schedules/text-format';
 
@@ -25,6 +26,10 @@ type DaySectionProps = {
     // 自由記述メモと変更時の通知。
     note: string;
     onNoteChange: (value: string) => void;
+    // メモが別の場所で更新されていて、保存を止めているか。
+    hasNoteConflict: boolean;
+    onOverwriteNote: () => void;
+    onLoadLatestNote: () => Promise<boolean>;
     // フォーカス開始/終了時の通知（保存制御に使う）。
     onFocus: () => void;
     onBlur: () => void;
@@ -43,6 +48,9 @@ export function DaySection({
     onContentChange,
     note,
     onNoteChange,
+    hasNoteConflict,
+    onOverwriteNote,
+    onLoadLatestNote,
     onFocus,
     onBlur,
     isReadOnly = false,
@@ -164,6 +172,13 @@ export function DaySection({
                         autoCorrect="off"
                         rows={1}
                     />
+                    {hasNoteConflict && (
+                        <SaveConflictNotice
+                            onOverwrite={onOverwriteNote}
+                            onLoadLatest={onLoadLatestNote}
+                            className="px-2 pb-2"
+                        />
+                    )}
                 </div>
             </div>
         </section>

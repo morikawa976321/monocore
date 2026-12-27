@@ -1,9 +1,10 @@
 import type { PostgrestError, SupabaseClient } from '@supabase/supabase-js'
+import type { TextStore } from '../../text-draft'
 import type { Database } from '../../../types/database.types'
 import { PAGE_ROWS } from './schedules'
 
-// 画面が使う列だけ(user_id・updated_at は読まない)。
-type ScheduleDayNoteRow = Pick<Database['public']['Tables']['schedule_day_notes']['Row'], 'day_key' | 'body'>
+// 画面が使う列だけ(user_id は読まない)。updated_at は保存するときの版。
+type ScheduleDayNoteRow = Pick<Database['public']['Tables']['schedule_day_notes']['Row'], 'day_key' | 'body' | 'updated_at'>
 
 /** day_key が startDay 以上 endDay 以下のメモを取得する。 */
 export async function getScheduleDayNotes(
@@ -13,7 +14,7 @@ export async function getScheduleDayNotes(
 ): Promise<{ data: ScheduleDayNoteRow[] | null; error: PostgrestError | null }> {
     const { data, error } = await supabase
         .from('schedule_day_notes')
-        .select('day_key,body')
+        .select('day_key,body,updated_at')
         .gte('day_key', startDay)
         .lte('day_key', endDay)
         .order('day_key', { ascending: true })
@@ -51,14 +52,30 @@ export async function getScheduleDayNotesStamp(
     }
 }
 
-/** 指定日のメモ本文を upsert する。user_id は DEFAULT auth.uid() + RLS により自動設定。 */
-export async function upsertScheduleDayNote(
-    supabase: SupabaseClient<Database>,
-    dayKey: string,
-    body: string,
-): Promise<{ error: PostgrestError | null }> {
-    const { error } = await supabase
-        .from('schedule_day_notes')
-        .upsert({ day_key: dayKey, body }, { onConflict: 'user_id,day_key' })
-    return { error }
+/**
+ * 指定日のメモの読み書き。版は updated_at(BEFORE UPDATE のトリガーが書き込みのたびに変える)。user_id は
+ * RLS と DEFAULT auth.uid() が決める。
+ */
+export function scheduleDayNoteTextStore(supabase: SupabaseClient<Database>, dayKey: string): TextStore {
+    return {
+        async write(body, version) {
+            const table = supabase.from('schedule_day_notes')
+            // 行がある場合の ignoreDuplicates は、書かずに 0 行を返す(重複のエラーをサーバのログに残さない)。
+            const query = version === null
+                ? table.upsert({ day_key: dayKey, body }, { onConflict: 'user_id,day_key', ignoreDuplicates: true })
+                : table.update({ body }).eq('day_key', dayKey).eq('updated_at', version)
+            const { data, error } = await query.select('updated_at').maybeSingle()
+            if (error) throw error
+            return data?.updated_at ?? null
+        },
+        async read() {
+            const { data, error } = await supabase
+                .from('schedule_day_notes')
+                .select('body,updated_at')
+                .eq('day_key', dayKey)
+                .maybeSingle()
+            if (error) throw error
+            return { text: data?.body ?? '', version: data?.updated_at ?? null }
+        },
+    }
 }

@@ -1,6 +1,7 @@
 'use client';
 
 import { OverlayPanel } from '@/src/components/layout/OverlayPanel';
+import { SaveConflictNotice } from '@/src/components/ui/SaveConflictNotice';
 import { Textarea } from '@/src/components/ui/Textarea';
 
 type InboxPanelProps = {
@@ -8,12 +9,27 @@ type InboxPanelProps = {
     onContentChange: (value: string) => void;
     onClose: () => void;
     isReadOnly?: boolean;
+    /** 別の場所で更新されていて保存を止めているか。 */
+    hasConflict: boolean;
+    onOverwrite: () => void;
+    onLoadLatest: () => Promise<boolean>;
 };
 
-export function InboxPanel({ content, onContentChange, onClose, isReadOnly = false }: InboxPanelProps) {
+export function InboxPanel({
+    content,
+    onContentChange,
+    onClose,
+    isReadOnly = false,
+    hasConflict,
+    onOverwrite,
+    onLoadLatest,
+}: InboxPanelProps) {
     return (
         <OverlayPanel label="Inbox" onClose={onClose}>
             <div className="flex min-h-0 flex-1 flex-col p-4">
+                {hasConflict && (
+                    <SaveConflictNotice onOverwrite={onOverwrite} onLoadLatest={onLoadLatest} className="shrink-0 pb-4" />
+                )}
                 <Textarea
                     variant="plain"
                     value={content}

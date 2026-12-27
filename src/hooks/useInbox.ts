@@ -2,40 +2,41 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/src/types/database.types';
-import { getInbox, getInboxUpdatedAt, upsertInbox } from '@/src/lib/supabase/queries/inboxes';
+import { getInbox, getInboxUpdatedAt, inboxTextStore } from '@/src/lib/supabase/queries/inboxes';
+import { TextDraft } from '@/src/lib/text-draft';
 
 type UseInboxReturn = {
     inboxOpen: boolean;
     setInboxOpen: Dispatch<SetStateAction<boolean>>;
     inboxContent: string;
     updateInboxContent: (value: string) => void;
+    /** 未保存の編集をすぐ保存する。編集していなければ何も書かない(パネルを閉じるだけで古い画面が上書きしないように)。 */
     saveInboxNow: () => void;
     hasPendingChanges: boolean;
+    /** 別の場所で更新されていて保存を止めている。overwriteInbox か loadLatestInbox で解消する。 */
+    hasInboxConflict: boolean;
+    overwriteInbox: () => void;
+    loadLatestInbox: () => Promise<boolean>;
 };
 
 export function useInbox(supabase: SupabaseClient<Database>): UseInboxReturn {
     // UI上の開閉状態（DBとは無関係）。
     const [inboxOpen, setInboxOpen] = useState(false);
-    // 画面に表示する現在の本文。
-    const [inboxContent, setInboxContent] = useState('');
-    // 「まだDBに保存し切れていない変更があるか」を示すフラグ。
-    const [hasPendingChanges, setHasPendingChanges] = useState(false);
+    // 画面に出す本文と、保存の状態(draft の写し)。
+    const [view, setView] = useState({ content: '', hasPendingChanges: false, hasConflict: false });
+    // 本文と版の正。非同期処理の中でも最新を読める。保存の規則は src/lib/text-draft.ts。
+    const [draft] = useState(() => {
+        const created: TextDraft = new TextDraft(inboxTextStore(supabase), () =>
+            setView({
+                content: created.text,
+                hasPendingChanges: created.hasUnsaved,
+                hasConflict: created.hasConflict,
+            })
+        );
+        return created;
+    });
     // 入力のたびに保存しすぎないためのタイマーID。
     const inboxDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-    // 非同期処理中でも最新本文を参照できるようにするバッファ。
-    const inboxContentRef = useRef('');
-    // 画面の本文が DB のどの版か(updated_at)。タブに戻ったときはこれと DB の updated_at だけを比べ、
-    // 違うときだけ本文を読み直す(本文は約 10KB あり、戻るたびに読むと通信がかさむ。2026-10-23)。
-    const loadedUpdatedAtRef = useRef<string | null>(null);
-
-    const persistInbox = useCallback(async () => {
-        // state更新の遅延に依存しないよう、保存元は常にrefを参照する。
-        const { updatedAt, error } = await upsertInbox(supabase, inboxContentRef.current);
-        if (!error) {
-            setHasPendingChanges(false);
-            if (updatedAt) loadedUpdatedAtRef.current = updatedAt;
-        }
-    }, [supabase]);
 
     const clearInboxDebounce = useCallback(() => {
         if (!inboxDebounceRef.current) return;
@@ -44,15 +45,12 @@ export function useInbox(supabase: SupabaseClient<Database>): UseInboxReturn {
     }, []);
 
     useEffect(() => {
-        // 初回表示時に既存のInboxを読み込み、UIと内部refを同じ値にそろえる。
+        // 初回表示時に既存のInboxを読み込む。
+        const savedCount = draft.savedCount;
         getInbox(supabase).then(({ data }) => {
-            if (!data) return;
-            setInboxContent(data.content);
-            inboxContentRef.current = data.content;
-            loadedUpdatedAtRef.current = data.updated_at;
-            setHasPendingChanges(false);
+            if (data) draft.receive({ text: data.content, version: data.updated_at }, savedCount);
         });
-    }, [supabase]);
+    }, [supabase, draft]);
 
     useEffect(() => {
         // コンポーネント破棄時に未実行タイマーを掃除する。
@@ -64,34 +62,27 @@ export function useInbox(supabase: SupabaseClient<Database>): UseInboxReturn {
     const saveInboxNow = useCallback(() => {
         // 即時保存では予約保存を取り消して二重保存を避ける。
         clearInboxDebounce();
-        void persistInbox();
-    }, [clearInboxDebounce, persistInbox]);
+        void draft.save();
+    }, [clearInboxDebounce, draft]);
 
     const updateInboxContent = useCallback(
         (value: string) => {
-            // 入力はまずUIへ即反映。
-            setInboxContent(value);
-            // 直後に保存用refも更新して、保存時点の値ズレを防ぐ。
-            inboxContentRef.current = value;
-            // 入力直後は未保存フラグを立て、成功保存時にのみ解除する。
-            setHasPendingChanges(true);
+            draft.edit(value);
 
-            // 連続入力では最後の入力から1秒後だけ保存する。
+            // 連続入力では最後の入力から500ms後だけ保存する。
             clearInboxDebounce();
             inboxDebounceRef.current = setTimeout(() => {
                 inboxDebounceRef.current = null;
-                void persistInbox();
+                void draft.save();
             }, 500);
         },
-        [clearInboxDebounce, persistInbox]
+        [clearInboxDebounce, draft]
     );
 
-    const hasPendingChangesRef = useRef(hasPendingChanges);
-    const resumeFetchSeqRef = useRef(0);
+    const overwriteInbox = useCallback(() => void draft.overwrite(), [draft]);
+    const loadLatestInbox = useCallback(() => draft.loadLatest(), [draft]);
 
-    useEffect(() => {
-        hasPendingChangesRef.current = hasPendingChanges;
-    }, [hasPendingChanges]);
+    const resumeFetchSeqRef = useRef(0);
 
     useEffect(() => {
         // タブが隠れる/閉じる/フリーズする瞬間に保留中の保存を問答無用で流す。
@@ -108,21 +99,18 @@ export function useInbox(supabase: SupabaseClient<Database>): UseInboxReturn {
             if (document.visibilityState === 'hidden') {
                 flushPendingInboxSave();
             } else if (document.visibilityState === 'visible') {
-                if (hasPendingChangesRef.current) return;
+                if (draft.hasUnsaved) return;
                 const fetchSeq = ++resumeFetchSeqRef.current;
-                // フォーカス復帰時に未保存のものがなければ、DB の版が変わっていたときだけ本文を読み直す。
+                const savedCount = draft.savedCount;
+                // フォーカス復帰時に未保存のものがなければ、DB の版が変わっていたときだけ本文を読み直す
+                // (本文は約 10KB あり、戻るたびに読むと通信がかさむ。2026-10-23)。
                 void (async () => {
                     const stamp = await getInboxUpdatedAt(supabase);
                     if (resumeFetchSeqRef.current !== fetchSeq) return;
-                    if (stamp.error || !stamp.data || stamp.data === loadedUpdatedAtRef.current) return;
+                    if (stamp.error || !stamp.data || stamp.data === draft.loadedVersion) return;
                     const { data } = await getInbox(supabase);
                     if (resumeFetchSeqRef.current !== fetchSeq) return;
-                    if (hasPendingChangesRef.current) return;
-                    if (!data) return;
-                    setInboxContent(data.content);
-                    inboxContentRef.current = data.content;
-                    loadedUpdatedAtRef.current = data.updated_at;
-                    setHasPendingChanges(false);
+                    if (data) draft.receive({ text: data.content, version: data.updated_at }, savedCount);
                 })();
             }
         };
@@ -140,14 +128,17 @@ export function useInbox(supabase: SupabaseClient<Database>): UseInboxReturn {
             window.removeEventListener('pagehide', handlePageHide);
             window.removeEventListener('freeze', handleFreeze);
         };
-    }, [saveInboxNow, supabase]);
+    }, [saveInboxNow, supabase, draft]);
 
     return {
         inboxOpen,
         setInboxOpen,
-        inboxContent,
+        inboxContent: view.content,
         updateInboxContent,
         saveInboxNow,
-        hasPendingChanges,
+        hasPendingChanges: view.hasPendingChanges,
+        hasInboxConflict: view.hasConflict,
+        overwriteInbox,
+        loadLatestInbox,
     };
 }

@@ -3,10 +3,9 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/src/types/database.types';
 import {
     getScheduleDayNotes,
-    upsertScheduleDayNote,
+    scheduleDayNoteTextStore,
 } from '@/src/lib/supabase/queries/schedule-day-notes';
-import { mergeNoteRows } from '@/src/lib/schedules/day-notes';
-import { ScheduleSaveQueue } from '@/src/lib/schedules/sync';
+import { TextDraft } from '@/src/lib/text-draft';
 
 export type NotesLoadResult = { count: number; applied: boolean };
 
@@ -20,49 +19,52 @@ type UseDayNotesReturn = {
     loadNotes: (startDay: string, endDay: string, isCurrent?: () => boolean) => Promise<NotesLoadResult | null>;
     updateNote: (dayKey: string, value: string) => void;
     flushPendingNoteSaves: () => void;
+    /** 保存待ちの編集があるか。競合で保存を止めた日は含めない(人が選ぶまで残るので、含めると予定の復帰同期が止まる)。 */
     hasPendingNoteChanges: boolean;
     noteError: string | null;
+    /** 別の場所で更新されていて保存を止めている日。overwriteNote か loadLatestNote で解消する。 */
+    noteConflictDays: ReadonlySet<string>;
+    overwriteNote: (dayKey: string) => void;
+    loadLatestNote: (dayKey: string) => Promise<boolean>;
 };
 
-/** 日付ごとの自由記述メモを保持し、デバウンス保存と範囲取得を行う。 */
+/** 画面に出す、全部の日のメモの写し。正は日ごとの TextDraft。 */
+type NotesView = {
+    notes: Map<string, string>;
+    conflictDays: ReadonlySet<string>;
+    hasPending: boolean;
+    hasFailed: boolean;
+};
+
+function viewOf(drafts: ReadonlyMap<string, TextDraft>): NotesView {
+    const all = [...drafts];
+    return {
+        notes: new Map(all.map(([dayKey, draft]) => [dayKey, draft.text])),
+        conflictDays: new Set(all.filter(([, draft]) => draft.hasConflict).map(([dayKey]) => dayKey)),
+        hasPending: all.some(([, draft]) => draft.hasUnsaved && !draft.hasConflict),
+        hasFailed: all.some(([, draft]) => draft.hasFailed),
+    };
+}
+
+/** 日付ごとの自由記述メモを保持し、デバウンス保存と範囲取得を行う。保存の規則は src/lib/text-draft.ts。 */
 export function useDayNotes(supabase: SupabaseClient<Database>): UseDayNotesReturn {
-    const [notes, setNotes] = useState<Map<string, string>>(new Map());
-    const [hasPendingNoteChanges, setHasPendingNoteChanges] = useState(false);
-    const [noteError, setNoteError] = useState<string | null>(null);
-    // 非同期処理から最新の本文を読むためのバッファ。
-    const notesRef = useRef<Map<string, string>>(new Map());
-    // 未保存の編集がある日。保存が成功したときだけ取り除く（失敗時は残して再試行対象にする）。
-    const dirtyKeysRef = useRef<Set<string>>(new Set());
+    const draftsRef = useRef<Map<string, TextDraft>>(new Map());
+    const [view, setView] = useState<NotesView>(() => viewOf(new Map()));
+    const [loadFailed, setLoadFailed] = useState(false);
     // 日付ごとのデバウンスタイマー。
     const debounceTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
-    // 一度でも保存に成功した日。取得中に保存が完了した日を判別するために使う。
-    const savedKeysRef = useRef<Set<string>>(new Set());
     // 取得の世代。遅れて返ってきた古い取得結果を捨てる。
     const loadSeqRef = useRef(0);
-    const saveQueueRef = useRef(new ScheduleSaveQueue());
 
-    const persistNote = useCallback(
-        (dayKey: string) => {
-            return saveQueueRef.current.enqueue(dayKey, async () => {
-                const savedBody = notesRef.current.get(dayKey) ?? '';
-                const { error } = await upsertScheduleDayNote(supabase, dayKey, savedBody);
-
-                if (error) {
-                    // dirty のまま残し、次の flush か次の編集で再試行できるようにする。
-                    setNoteError('メモの保存に失敗しました。');
-                    setHasPendingNoteChanges(dirtyKeysRef.current.size > 0);
-                    return;
-                }
-
-                savedKeysRef.current.add(dayKey);
-                // 保存中にさらに編集されていた場合は dirty を残す。
-                if ((notesRef.current.get(dayKey) ?? '') === savedBody) {
-                    dirtyKeysRef.current.delete(dayKey);
-                }
-                // 他の日の保存失敗を、別の日の成功で覆い隠さない。
-                if (dirtyKeysRef.current.size === 0) setNoteError(null);
-                setHasPendingNoteChanges(dirtyKeysRef.current.size > 0);
-            });
+    const draftOf = useCallback(
+        (dayKey: string): TextDraft => {
+            const existing = draftsRef.current.get(dayKey);
+            if (existing) return existing;
+            const created = new TextDraft(scheduleDayNoteTextStore(supabase, dayKey), () =>
+                setView(viewOf(draftsRef.current))
+            );
+            draftsRef.current.set(dayKey, created);
+            return created;
         },
         [supabase]
     );
@@ -70,68 +72,55 @@ export function useDayNotes(supabase: SupabaseClient<Database>): UseDayNotesRetu
     const loadNotes = useCallback(
         async (startDay: string, endDay: string, isCurrent?: () => boolean): Promise<NotesLoadResult | null> => {
             const seq = ++loadSeqRef.current;
-            // 取得中に保存が完了した日を後で見分けるため、開始時点の記録を控えておく。
-            const savedBeforeLoad = new Set(savedKeysRef.current);
+            const savedCounts = new Map([...draftsRef.current].map(([dayKey, draft]) => [dayKey, draft.savedCount]));
             const { data, error } = await getScheduleDayNotes(supabase, startDay, endDay);
             if (error) {
-                setNoteError('メモの読み込みに失敗しました。');
+                setLoadFailed(true);
                 return null;
             }
             const rows = data ?? [];
             // より新しい取得が既に反映されているなら、この結果は捨てる。
             if (seq !== loadSeqRef.current || isCurrent?.() === false) return { count: rows.length, applied: false };
 
-            // 未保存の日に加え、この取得の最中に保存が終わった日も上書きしない
-            // （取得結果のほうが保存前の古い内容を持っているため）。
-            const protectedKeys = new Set(dirtyKeysRef.current);
-            for (const dayKey of savedKeysRef.current) {
-                if (!savedBeforeLoad.has(dayKey)) protectedKeys.add(dayKey);
+            for (const row of rows) {
+                draftOf(row.day_key).receive({ text: row.body, version: row.updated_at }, savedCounts.get(row.day_key) ?? 0);
             }
-
-            const merged = mergeNoteRows(notesRef.current, rows, protectedKeys);
-            notesRef.current = merged;
-            setNotes(merged);
-            if (dirtyKeysRef.current.size === 0) setNoteError(null);
+            setLoadFailed(false);
             return { count: rows.length, applied: true };
         },
-        [supabase]
+        [supabase, draftOf]
     );
 
     const updateNote = useCallback(
         (dayKey: string, value: string) => {
-            const next = new Map(notesRef.current);
-            next.set(dayKey, value);
-            notesRef.current = next;
-            setNotes(next);
-            dirtyKeysRef.current.add(dayKey);
-            setHasPendingNoteChanges(true);
+            const draft = draftOf(dayKey);
+            draft.edit(value);
 
             const currentTimer = debounceTimersRef.current.get(dayKey);
             if (currentTimer) clearTimeout(currentTimer);
 
             const timer = setTimeout(() => {
                 debounceTimersRef.current.delete(dayKey);
-                void persistNote(dayKey);
+                void draft.save();
             }, 500);
             debounceTimersRef.current.set(dayKey, timer);
         },
-        [persistNote]
+        [draftOf]
     );
 
     const flushPendingNoteSaves = useCallback(() => {
-        // デバウンス待ちの日に加え、保存に失敗して dirty のまま残っている日も対象にする。
-        const targets = new Set<string>([
-            ...debounceTimersRef.current.keys(),
-            ...dirtyKeysRef.current,
-        ]);
         for (const timer of debounceTimersRef.current.values()) {
             clearTimeout(timer);
         }
         debounceTimersRef.current.clear();
-        for (const dayKey of targets) {
-            void persistNote(dayKey);
+        // デバウンス待ちの日に加え、保存に失敗して未保存のまま残っている日も保存する(編集の無い日は何も書かない)。
+        for (const draft of draftsRef.current.values()) {
+            void draft.save();
         }
-    }, [persistNote]);
+    }, []);
+
+    const overwriteNote = useCallback((dayKey: string) => void draftOf(dayKey).overwrite(), [draftOf]);
+    const loadLatestNote = useCallback((dayKey: string) => draftOf(dayKey).loadLatest(), [draftOf]);
 
     // アンマウント時の掃除で最新の flush を呼べるようにする。
     const flushRef = useRef(flushPendingNoteSaves);
@@ -151,12 +140,38 @@ export function useDayNotes(supabase: SupabaseClient<Database>): UseDayNotesRetu
         };
     }, []);
 
+    const hasConflict = view.conflictDays.size > 0;
+    useEffect(() => {
+        // 競合で止めた編集は hasPendingNoteChanges に入らないので、閉じて失わないようにここで引き止める。
+        if (!hasConflict) return;
+        const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+            e.preventDefault();
+            e.returnValue = '';
+        };
+        window.addEventListener('beforeunload', handleBeforeUnload);
+        return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+    }, [hasConflict]);
+
+    let noteError: string | null = null;
+    if (hasConflict) {
+        // スマホの見出しに収まる長さにする(選ぶボタンと詳しい説明は、その日のメモの下に出る)。
+        const days = [...view.conflictDays].sort().map((dayKey) => dayKey.slice(5).replace('-', '/'));
+        noteError = `${days.join('・')} のメモの保存を止めています(別の場所で更新)`;
+    } else if (view.hasFailed) {
+        noteError = 'メモの保存に失敗しました。';
+    } else if (loadFailed) {
+        noteError = 'メモの読み込みに失敗しました。';
+    }
+
     return {
-        notes,
+        notes: view.notes,
         loadNotes,
         updateNote,
         flushPendingNoteSaves,
-        hasPendingNoteChanges,
+        hasPendingNoteChanges: view.hasPending,
         noteError,
+        noteConflictDays: view.conflictDays,
+        overwriteNote,
+        loadLatestNote,
     };
 }
