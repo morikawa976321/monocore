@@ -19,6 +19,8 @@ type OverlayPanelProps = {
     onClose: () => void;
     /** true なら高さを中身に合わせる（画面の高さまで）。false なら画面の高さいっぱい（Inbox のテキスト欄）。 */
     fitContent?: boolean;
+    /** 下端の行の左側に置く操作（右側は閉じるボタン）。 */
+    footerStart?: ReactNode;
     children: ReactNode;
 };
 
@@ -26,7 +28,7 @@ type OverlayPanelProps = {
  * Schedules の上に開くモーダルの外枠（Inbox が使う）。背面を暗くしてタップで閉じ、
  * モバイルでは背面のスクロールを止め、ソフトキーボードで縮む可視領域（visualViewport）に合わせる。
  */
-export function OverlayPanel({ label, onClose, fitContent = false, children }: OverlayPanelProps) {
+export function OverlayPanel({ label, onClose, fitContent = false, footerStart, children }: OverlayPanelProps) {
     const overlayHostRef = useRef<HTMLDivElement>(null);
     const [overlayBox, setOverlayBox] = useState<{ top: number; height: number } | null>(null);
 
@@ -113,8 +115,9 @@ export function OverlayPanel({ label, onClose, fitContent = false, children }: O
                 >
                     {children}
                     {/* モバイル・デスクトップ：右下で閉じる */}
-                    <div className="flex shrink-0 justify-end border-t border-neutral-300 px-2 py-2 dark:border-neutral-700">
-                        <Button type="button" color="secondary" size="md" onClick={onClose} aria-label={`${label}を閉じる`}>
+                    <div className="flex shrink-0 items-center border-t border-neutral-300 px-2 py-2 dark:border-neutral-700">
+                        {footerStart}
+                        <Button type="button" color="secondary" size="md" onClick={onClose} aria-label={`${label}を閉じる`} className="ml-auto">
                             閉じる
                         </Button>
                     </div>

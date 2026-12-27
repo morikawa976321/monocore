@@ -1,11 +1,11 @@
-import React, { useMemo, useState } from 'react';
-import { Undo2 } from 'lucide-react';
+import React, { useMemo } from 'react';
 import { FreeTimeStrip } from '@/src/components/schedules/FreeTimeStrip';
 import { AutoHeightTextarea } from '@/src/components/schedules/AutoHeightTextarea';
-import { Button } from '@/src/components/ui/Button';
 import { SaveConflictNotice } from '@/src/components/ui/SaveConflictNotice';
+import { UndoButtons, type UndoControls } from '@/src/components/undo/UndoButtons';
 import type { DayAnalysis } from '@/src/lib/schedules/free-time';
 import { findDayContentIssues, type DayContentIssue, type DayEntry } from '@/src/lib/schedules/text-format';
+import { isComposingChange } from '@/src/lib/undo/composing';
 
 const ISSUE_TEXT: Record<DayContentIssue['kind'], string> = {
     orphan: '時刻の無い行',
@@ -22,10 +22,13 @@ type DaySectionProps = {
     // 今日の位置へスクロールするための参照。
     todayRef?: React.Ref<HTMLElement>;
     // テキスト変更時の通知。
-    onContentChange: (value: string) => void;
+    onContentChange: (value: string, isComposing: boolean) => void;
     // 自由記述メモと変更時の通知。
     note: string;
-    onNoteChange: (value: string) => void;
+    onNoteChange: (value: string, isComposing: boolean) => void;
+    onNoteFocus: () => void;
+    // 1つ戻す・進む。このカードの欄を最後に触ったときだけ渡す。label は対象の欄の名前。
+    undo?: UndoControls & { label: string };
     // メモが別の場所で更新されていて、保存を止めているか。
     hasNoteConflict: boolean;
     onOverwriteNote: () => void;
@@ -48,6 +51,8 @@ export function DaySection({
     onContentChange,
     note,
     onNoteChange,
+    onNoteFocus,
+    undo,
     hasNoteConflict,
     onOverwriteNote,
     onLoadLatestNote,
@@ -57,17 +62,8 @@ export function DaySection({
     nowMinutes,
     analysis,
 }: DaySectionProps) {
-    const [previousContent, setPreviousContent] = useState<string | null>(null);
     // 不正な行がある日は保存されない(useSchedules.saveDay)。何を直せばよいかはバッジのツールチップに出す。
     const issues = useMemo(() => findDayContentIssues(entry.content), [entry.content]);
-    const canUndo = previousContent !== null && previousContent !== entry.content;
-
-    const handleUndo = () => {
-        if (previousContent === null) return;
-        const current = entry.content;
-        onContentChange(previousContent);
-        setPreviousContent(current);
-    };
 
     return (
         <section
@@ -105,22 +101,12 @@ export function DaySection({
                 <div className="order-last basis-full grow min-w-0 -mx-2 mt-2 -mb-2 sm:order-none sm:basis-0 sm:m-0 sm:px-4">
                     <FreeTimeStrip analysis={analysis} nowMinutes={isToday ? nowMinutes : undefined} />
                 </div>
-                {/* 元に戻すボタンは幅を固定し、帯の右端をずらさない。 */}
-                <div className="flex items-center">
-                    {canUndo ? (
-                        <div className="sm:opacity-0 sm:group-hover:opacity-100 transition-opacity duration-150">
-                            <Button
-                                color="ghost"
-                                size="icon"
-                                title="元に戻す"
-                                onClick={handleUndo}
-                                className="-mr-2"
-                            >
-                                <Undo2 className="w-4 h-4" />
-                            </Button>
-                        </div>
-                    ) : (
-                        <div className="hidden sm:block w-8 h-8 -mr-2" aria-hidden="true" />
+                {/* 1つ戻す・進む。最後に触った欄のカードにだけ出す(60日分のカードに並べると目障りなため)。
+                    PC はボタンの分の幅をどの日も空けておき、帯の右端をずらさない。スマホは上下を負の余白で
+                    詰め、出ても見出し行の高さを変えない。 */}
+                <div className="flex h-8 shrink-0 items-center justify-end -my-1 -mr-2 sm:my-0 sm:w-24">
+                    {undo && (
+                        <UndoButtons {...undo} undoTitle={`${undo.label}を1つ戻す`} disabled={isReadOnly} />
                     )}
                 </div>
             </header>
@@ -139,10 +125,7 @@ export function DaySection({
                 <div className="flex flex-col sm:basis-3/5 sm:min-w-0 sm:pr-4">
                     <AutoHeightTextarea
                         value={entry.content}
-                        onChange={(e) => {
-                            setPreviousContent(entry.content);
-                            onContentChange(e.target.value);
-                        }}
+                        onChange={(e) => onContentChange(e.target.value, isComposingChange(e))}
                         onFocus={onFocus}
                         onBlur={onBlur}
                         readOnly={isReadOnly}
@@ -160,7 +143,8 @@ export function DaySection({
                 <div className="flex flex-col sm:basis-2/5 sm:min-w-0 sm:pl-4">
                     <AutoHeightTextarea
                         value={note}
-                        onChange={(e) => onNoteChange(e.target.value)}
+                        onChange={(e) => onNoteChange(e.target.value, isComposingChange(e))}
+                        onFocus={onNoteFocus}
                         readOnly={isReadOnly}
                         className={[
                             'grow min-h-6 py-2 resize-none',

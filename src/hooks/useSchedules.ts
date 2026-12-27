@@ -629,7 +629,11 @@ export function useSchedules(
                 entriesRef.current = next;
                 return next;
             });
-            if (focusedDateLabel !== dateLabel) return;
+            // フォーカスの無い欄でも予約する。「1つ戻す」はボタンを押した時点で欄からフォーカスが外れていて、
+            // 予約しないと画面だけが戻り保存されなかった(2026-12-28 にローカルで再現)。
+            // タイマーは全部の日で1つなので、別の日の保存待ちは先に流す。
+            const pendingDateLabel = pendingSaveDateLabelRef.current;
+            if (pendingDateLabel != null && pendingDateLabel !== dateLabel) void saveDay(pendingDateLabel);
             clearDebounceTimer();
             pendingSaveDateLabelRef.current = dateLabel;
             debounceTimerRef.current = setTimeout(() => {
@@ -638,7 +642,7 @@ export function useSchedules(
                 void saveDay(dateLabel);
             }, 500);
         },
-        [isEditLocked, focusedDateLabel, clearDebounceTimer, saveDay]
+        [isEditLocked, clearDebounceTimer, saveDay]
     );
 
     useEffect(() => {
@@ -879,8 +883,11 @@ export function useSchedules(
         (dateLabel: string) => {
             setFocusedDateLabel(null);
             if (isEditLocked) return;
-            clearDebounceTimer();
-            pendingSaveDateLabelRef.current = null;
+            // 別の日の保存待ち(その日で「1つ戻す」を押した直後)は取り消さない。
+            if (pendingSaveDateLabelRef.current === dateLabel) {
+                clearDebounceTimer();
+                pendingSaveDateLabelRef.current = null;
+            }
             void saveDay(dateLabel);
         },
         [isEditLocked, clearDebounceTimer, saveDay]

@@ -11,8 +11,10 @@ import { useDayNotes } from '@/src/hooks/useDayNotes';
 import { useNow } from '@/src/hooks/useNow';
 import { useReloadOnLostPageFocus } from '@/src/hooks/useReloadOnLostPageFocus';
 import { useSchedules } from '@/src/hooks/useSchedules';
+import { useUndoHistory } from '@/src/hooks/useUndoHistory';
 import { analyzeDays } from '@/src/lib/schedules/free-time';
 import { dateLabelToDateStr } from '@/src/lib/schedules/text-format';
+import type { RevisionTarget } from '@/src/lib/supabase/queries/content-revisions';
 import { Gauge, Inbox } from 'lucide-react';
 import { LoadingIndicator } from '@/src/components/ui/LoadingIndicator';
 import { PageHeader } from '@/src/components/layout/PageHeader';
@@ -70,6 +72,27 @@ export default function SchedulesPage() {
         saveInboxNow,
     });
 
+    const undoHistory = useUndoHistory(supabase);
+    // 最後に触った日カードの欄。「1つ戻す」はこの欄に効き、このカードにだけ出す。
+    const [touchedTarget, setTouchedTarget] = useState<RevisionTarget | null>(null);
+    const touchField = (target: RevisionTarget, text: string) => {
+        setTouchedTarget(target);
+        undoHistory.touch(target, text);
+    };
+    /** 1つ戻す・進むボタン1組。apply は本文の書き換えと保存(打ったときと同じ経路)。 */
+    const undoControls = (target: RevisionTarget, text: string, apply: (value: string) => void) => ({
+        ...undoHistory.available(target, text),
+        onUndo: () => {
+            void undoHistory.undo(target, text).then((value) => {
+                if (value !== null) apply(value);
+            });
+        },
+        onRedo: () => {
+            const value = undoHistory.redo(target, text);
+            if (value !== null) apply(value);
+        },
+    });
+
     const now = useNow();
     // 3色の帯。睡眠は日をまたぐので、読み込んだ日をまとめて解析する（打つたびに再計算する）。画面に出す日は
     // 既定予定を書き込んでから読んでいるので、起床・消灯の行が無ければ本人が消したものとして補わない。ただし
@@ -91,6 +114,7 @@ export default function SchedulesPage() {
 
     const handleInboxToggle = () => {
         if (inboxOpen) saveInboxNow();
+        else undoHistory.touch('inbox', inboxContent);
         setUsageOpen(false);
         setInboxOpen((prev) => !prev);
     };
@@ -130,6 +154,9 @@ export default function SchedulesPage() {
                     <span className="text-sm text-amber-600 dark:text-amber-400">
                         Inbox の保存を止めています(別の場所で更新)
                     </span>
+                )}
+                {undoHistory.undoError && (
+                    <span className="text-sm text-amber-600 dark:text-amber-400">{undoHistory.undoError}</span>
                 )}
                 <div className="hidden sm:inline-flex">
                     <Button
@@ -199,28 +226,52 @@ export default function SchedulesPage() {
                         </div>
                     )}
 
-                    {entries.map((entry) => (
-                        <DaySection
-                            key={entry.dateLabel}
-                            entry={entry}
-                            isToday={dateLabelToDateStr(entry.dateLabel) === todayStr}
-                            todayRef={todaySectionRef}
-                            isReadOnly={isEditLocked}
-                            onContentChange={(value) => updateDayContent(entry.dateLabel, value)}
-                            note={notes.get(dateLabelToDateStr(entry.dateLabel)) ?? ''}
-                            onNoteChange={(value) => {
-                                if (isEditLocked) return;
-                                updateNote(dateLabelToDateStr(entry.dateLabel), value);
-                            }}
-                            hasNoteConflict={noteConflictDays.has(dateLabelToDateStr(entry.dateLabel))}
-                            onOverwriteNote={() => overwriteNote(dateLabelToDateStr(entry.dateLabel))}
-                            onLoadLatestNote={() => loadLatestNote(dateLabelToDateStr(entry.dateLabel))}
-                            onFocus={() => focusDay(entry.dateLabel)}
-                            onBlur={() => blurDay(entry.dateLabel)}
-                            nowMinutes={now?.nowMinutes}
-                            analysis={analyses.get(dateLabelToDateStr(entry.dateLabel))!}
-                        />
-                    ))}
+                    {entries.map((entry) => {
+                        const dateStr = dateLabelToDateStr(entry.dateLabel);
+                        const note = notes.get(dateStr) ?? '';
+                        const scheduleTarget: RevisionTarget = `schedule:${dateStr}`;
+                        const noteTarget: RevisionTarget = `note:${dateStr}`;
+                        const applyContent = (value: string) => updateDayContent(entry.dateLabel, value);
+                        const applyNote = (value: string) => updateNote(dateStr, value);
+                        return (
+                            <DaySection
+                                key={entry.dateLabel}
+                                entry={entry}
+                                isToday={dateStr === todayStr}
+                                todayRef={todaySectionRef}
+                                isReadOnly={isEditLocked}
+                                onContentChange={(value, isComposing) => {
+                                    if (isEditLocked) return;
+                                    undoHistory.recordEdit(scheduleTarget, entry.content, value, isComposing);
+                                    applyContent(value);
+                                }}
+                                note={note}
+                                onNoteChange={(value, isComposing) => {
+                                    if (isEditLocked) return;
+                                    undoHistory.recordEdit(noteTarget, note, value, isComposing);
+                                    applyNote(value);
+                                }}
+                                onNoteFocus={() => touchField(noteTarget, note)}
+                                hasNoteConflict={noteConflictDays.has(dateStr)}
+                                onOverwriteNote={() => overwriteNote(dateStr)}
+                                onLoadLatestNote={() => loadLatestNote(dateStr)}
+                                undo={
+                                    touchedTarget === scheduleTarget
+                                        ? { label: '予定', ...undoControls(scheduleTarget, entry.content, applyContent) }
+                                        : touchedTarget === noteTarget
+                                          ? { label: 'メモ', ...undoControls(noteTarget, note, applyNote) }
+                                          : undefined
+                                }
+                                onFocus={() => {
+                                    touchField(scheduleTarget, entry.content);
+                                    focusDay(entry.dateLabel);
+                                }}
+                                onBlur={() => blurDay(entry.dateLabel)}
+                                nowMinutes={now?.nowMinutes}
+                                analysis={analyses.get(dateStr)!}
+                            />
+                        );
+                    })}
 
                     {loadingBottom && (
                         <div className="flex justify-center py-2">
@@ -245,7 +296,11 @@ export default function SchedulesPage() {
                 {inboxOpen && (
                     <InboxPanel
                         content={inboxContent}
-                        onContentChange={updateInboxContent}
+                        onContentChange={(value, isComposing) => {
+                            undoHistory.recordEdit('inbox', inboxContent, value, isComposing);
+                            updateInboxContent(value);
+                        }}
+                        undo={undoControls('inbox', inboxContent, updateInboxContent)}
                         isReadOnly={isInitialSyncing}
                         hasConflict={hasInboxConflict}
                         onOverwrite={overwriteInbox}
