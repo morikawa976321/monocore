@@ -151,6 +151,22 @@ BEGIN
 END;
 $$;
 
+-- 本文が変わらない保存(inbox を見て閉じただけ、など)では updated_at を進めない。進めると、直後の編集が
+-- 「前の保存から10秒以内」に見えて、ずっと前からあった本文が残らない。
+DROP TRIGGER update_inboxes_updated_at ON public.inboxes;
+CREATE TRIGGER update_inboxes_updated_at
+    BEFORE UPDATE ON public.inboxes
+    FOR EACH ROW
+    WHEN (OLD.content IS DISTINCT FROM NEW.content)
+    EXECUTE FUNCTION public.update_updated_at_column();
+
+DROP TRIGGER update_schedule_day_notes_updated_at ON public.schedule_day_notes;
+CREATE TRIGGER update_schedule_day_notes_updated_at
+    BEFORE UPDATE ON public.schedule_day_notes
+    FOR EACH ROW
+    WHEN (OLD.body IS DISTINCT FROM NEW.body)
+    EXECUTE FUNCTION public.update_updated_at_column();
+
 CREATE TRIGGER schedule_day_notes_record_revision
     AFTER UPDATE OR DELETE ON public.schedule_day_notes
     FOR EACH ROW
