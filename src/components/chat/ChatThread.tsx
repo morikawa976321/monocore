@@ -10,7 +10,7 @@ type Chat = ReturnType<typeof useChat>
 // だれの言葉かは、囲みの線の色と、寄せる側・左に空ける余白で示す。どこまでがひとまとまりかは「間隔の差」で示す:
 // 発言とその状態は 4px、発言と返事は 16px、やりとりどうしは 48px。
 // PC では、1行が長くなりすぎないところで文を折り返す。長い URL は途中で折り返す(break-words だと、囲みごと列からはみ出す)。
-const BODY = 'whitespace-pre-wrap wrap-anywhere leading-6 sm:max-w-3xl sm:leading-7'
+const BODY = 'whitespace-pre-wrap wrap-anywhere leading-6 sm:max-w-4xl sm:leading-7'
 // 囲みは線だけで、面は塗らない(本人 2026-12-27: 「わたしの発現をアンバーで、AIの発言を白っぽいグレーで囲っておいて。線だけ」)。
 const ASK_FRAME = 'rounded border border-amber-500 px-4 py-2 dark:border-amber-400'
 const ANSWER_FRAME = 'rounded border border-neutral-400 px-4 py-2 dark:border-neutral-300'
