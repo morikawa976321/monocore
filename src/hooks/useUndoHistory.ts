@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { getPreviousContentRevision, type RevisionTarget } from '@/src/lib/supabase/queries/content-revisions';
 import {
@@ -27,7 +27,7 @@ type UseUndoHistoryReturn = {
 
 /**
  * 予定・日次メモ・inbox の「1つ戻す・進む」。規則は src/lib/undo/history.ts。
- * readText は今の画面の本文を返す(編集できない間は null)。DB から読むのを待った後に、本文が変わっていないかを見る。
+ * readText は今の画面の本文を返す(その欄を編集できない間は null)。DB から読むのを待った後に、本文が変わっていないかを見る。
  */
 export function useUndoHistory(
     supabase: SupabaseClient<Database>,
@@ -40,7 +40,8 @@ export function useUndoHistory(
     const loadsRef = useRef(new Map<RevisionTarget, Promise<boolean>>());
     const [undoError, setUndoError] = useState<string | null>(null);
     const readTextRef = useRef(readText);
-    useEffect(() => {
+    // useEffect だと画面が変わった後に遅れて走り、その間に通信が終わると古い本文で比べてしまう。
+    useLayoutEffect(() => {
         readTextRef.current = readText;
     });
 

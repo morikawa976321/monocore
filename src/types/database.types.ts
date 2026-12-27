@@ -306,18 +306,21 @@ export type Database = {
       }
       schedule_day_revisions: {
         Row: {
+          content_changed_at: string | null
           day_key: string
           revision: number
           updated_at: string
           user_id: string
         }
         Insert: {
+          content_changed_at?: string | null
           day_key: string
           revision?: number
           updated_at?: string
           user_id: string
         }
         Update: {
+          content_changed_at?: string | null
           day_key?: string
           revision?: number
           updated_at?: string

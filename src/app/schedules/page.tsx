@@ -61,8 +61,9 @@ export default function SchedulesPage() {
     });
 
     const undoHistory = useUndoHistory(supabase, (target) => {
+        // 編集できない条件は、下の InboxPanel と DaySection の isReadOnly と同じにする。
+        if (target === 'inbox') return isInitialSyncing ? null : inboxContent;
         if (isEditLocked) return null;
-        if (target === 'inbox') return inboxContent;
         const day = target.slice(target.indexOf(':') + 1);
         if (target.startsWith('note:')) return notes.get(day) ?? '';
         return entries.find((entry) => dateLabelToDateStr(entry.dateLabel) === day)?.content ?? null;

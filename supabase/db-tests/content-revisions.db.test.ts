@@ -165,6 +165,18 @@ describe.skipIf(!status)('content_revisions', () => {
         expect(error).toBeNull()
         expect(data).toBe(4)
         expect(await revisions(`schedule:${DAY}`)).toEqual([`${content}灯`, '0700 起床'])
+
+        // 空行を足しただけの保存は変わった時刻を進めないので、続く編集で前からあった予定が残る。
+        const aged = await admin
+            .from('schedule_day_revisions')
+            .update({ content_changed_at: minuteAgo() })
+            .eq('user_id', userId)
+            .eq('day_key', DAY)
+        expect(aged.error).toBeNull()
+        expect((await save(4, '0700 起床\n0800-0830 散歩\n')).data).toBe(5)
+        expect((await save(5, '0700 起床\n0800-0830 散歩に')).data).toBe(6)
+        expect((await save(6, '0700 起床\n0800-0830 散歩に行く')).data).toBe(7) // 続けて打っている
+        expect(await revisions(`schedule:${DAY}`)).toEqual([`${content}灯`, '0700 起床', '0700 起床\n0800-0830 散歩'])
     })
 
     it('他人の履歴は見えず、直接は書けず、内部の関数は呼べない', async () => {
