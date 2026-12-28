@@ -18,12 +18,13 @@ Supabase の chat_messages(1行=1通。本人の行だけ見える RLS)
 
 画面はブリッジを知らず、ブリッジは画面を知らない(`docs/design.md` §1-1)。**表の列・状態の意味・権限を変えるときは、ブリッジの側も合わせて直す。**
 
-### 表(`supabase/migrations/20261224150000_add_chat_messages.sql`)
+### 表(`supabase/migrations/20261224150000_add_chat_messages.sql`、`20261228150000_allow_unprompted_chat_messages.sql`)
 
 | 行 | status |
 |---|---|
 | 本人の発言(`role='user'`) | `queued`(PC がまだ取っていない)→ `done`(PC が取った) |
 | 返事(`role='assistant'`) | `working`(書いている途中。`body` は途中まで)→ `done` / `error` |
+| PC の側から始めた1通(`role='assistant'` で `reply_to` が無い。2026-12-28 から) | はじめから `done`(作れなかったと伝えるときだけ `error`) |
 
 画面に許すのは SELECT と「`body` だけの INSERT」(列ごとの GRANT)。役割・状態・相手・時刻は既定値で決まり、画面からは指定できない。UPDATE・DELETE は service_role だけ。理由は migration の冒頭。権限のテストは `supabase/db-tests/chat-messages.db.test.ts`。
 
@@ -35,7 +36,20 @@ Supabase の chat_messages(1行=1通。本人の行だけ見える RLS)
 - 途中で止まって `working` のまま残った返事は、次に起動したときに `error` にする。
 - 返事は平文で書く(画面はマークダウンを描画しない)。
 
-返事の行は、発言への返事としてしか作れない(表の制約)。Claude から始める発言を許すなら、migration が要る。
+### PC の側から始める1通(2026-12-28)
+
+毎晩 21 時すぎに、ブリッジが、本人の発言を待たずに1通書く(「夜の1通」。いつ・何を書くかは now のリポジトリの `docs/chat.md`)。それまで、表の制約は「返事は必ず相手の発言を指す」だった。`reply_to` の無い `assistant` の行を許すように緩めた。画面の権限は変えていない(この行を作れるのは service_role だけ)。
+
+画面の側の約束:
+
+- 返事を待っている発言があるときに届いても、その発言の答えとは見なさない(`groupTurns`)。1通だけのやりとりとして並ぶ。
+- **未読の印**: この端末でまだ開いていない1通があると、メニューの Chat にアンバーの点を付ける。スマホでは、閉じたメニューのボタンにも付ける(夜に開くのは Schedules なので、そこで気づけるように)。印を消すのは、会話を出す部品(`ChatThread`)。自分の発言への返事は数えない。
+- 確かめるのは、画面が見えている間だけ。開いたとき、戻ったとき、その後は 5 分おき(`src/hooks/useUnreadChat.ts`)。
+- どこまで見たかは端末ごと(localStorage。`src/lib/chat/unread.ts`)。PC で読んでも、スマホの印はスマホでチャットを開くまで残る。使ってみて邪魔なら、DB に持つ。
+
+### チャットの置き場所(検討中。決まっていない)
+
+本人(2026-12-28): 「それからchatをスケジュールページのモーダルにすることを検討している。どう思う？」 AI は、賛成だがモーダルは予定を隠すので、PC では予定の横のパネル、スマホでは全画面がよいと答えた。未読の印は、置き場所が変わっても、フック(`useUnreadChat`)と点(`UnreadDot`)をそのまま新しいボタンへ移せる。
 
 ## 安全
 

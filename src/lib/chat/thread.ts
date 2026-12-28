@@ -64,7 +64,7 @@ export function messageState(message: ChatMessageRow, nowMs: number): MessageSta
     return message.status === 'error' ? 'error' : 'done'
 }
 
-/** ひとまとまりのやりとり: 続けて送った発言と、それへの返事(まだ無ければ null)。 */
+/** ひとまとまりのやりとり: 続けて送った発言と、それへの返事(まだ無ければ null)。PC の側から始めた1通は、返事だけのやりとり。 */
 export type ChatTurn = { key: string; asks: ChatMessageRow[]; answer: ChatMessageRow | null }
 
 /** 古い順の一覧を、やりとりの単位に分ける。返事が来たところで区切る。 */
@@ -79,11 +79,12 @@ export function groupTurns(messages: ChatMessageRow[]): ChatTurn[] {
             }
             open.asks.push(m)
         } else {
-            if (open) {
+            // PC の側から始めた1通(reply_to が無い)は、返事を待っている発言の答えではない。発言は開いたままにする。
+            if (open && m.reply_to !== null) {
                 open.answer = m
                 open = null
             } else {
-                // 発言の行が読み込み範囲の外にある返事(「前を読む」の境目)。返事だけのやりとりとして出す。
+                // PC の側から始めた1通か、発言の行が読み込み範囲の外にある返事(「前を読む」の境目)。返事だけのやりとりとして出す。
                 turns.push({ key: m.id, asks: [], answer: m })
             }
         }

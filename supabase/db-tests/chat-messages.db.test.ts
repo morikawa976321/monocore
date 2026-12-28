@@ -6,7 +6,7 @@
  * - ログインした本人が足せるのは「本文だけ」。役割(返事の行)・状態(取り済み)・相手(user_id)は指定できない。
  * - 本人は、足した行を書き換えられず、消せない(書き換えられると、PC が取る前後で発言が変わる)。
  * - 返事の行を作り、書き進め、発言を「取った」にできるのは service_role(ブリッジ)だけ。
- * - 行の形(本人の発言は空にできない・状態は役割ごとに決まっている・返事は相手の発言を指す)は CHECK が弾く。
+ * - 行の形(本人の発言は空にできない・状態は役割ごとに決まっている・本人の発言は相手を指さない)は CHECK が弾く。
  *
  * テスト用のユーザーを作り、終わったら消す(行は ON DELETE CASCADE で一緒に消える)。
  */
@@ -127,6 +127,18 @@ describe.skipIf(!status)('chat_messages', () => {
         expect(seen.data).toEqual({ role: 'assistant', body: '今やること: ES', status: 'done' })
     })
 
+    it('service_role(ブリッジ)は、発言への返事ではない1通を始められる(夜の1通)', async () => {
+        const nudge = await admin
+            .from('chat_messages')
+            .insert({ user_id: memberId, role: 'assistant', status: 'done', body: '明日の最初: ES' })
+            .select('id, reply_to')
+            .single()
+        expect(nudge.error).toBeNull()
+        expect(nudge.data!.reply_to).toBeNull()
+        const seen = await member.from('chat_messages').select('body').eq('role', 'assistant').is('reply_to', null)
+        expect(seen.data).toEqual([{ body: '明日の最初: ES' }])
+    })
+
     it('行の形の崩れは、service_role からでも CHECK が弾く', async () => {
         const base = { user_id: memberId }
         const { data: ask } = await member.from('chat_messages').insert({ body: '的' }).select('id').single()
@@ -134,7 +146,7 @@ describe.skipIf(!status)('chat_messages', () => {
             { ...base, role: 'user', body: '   ' }, // 空の発言
             { ...base, role: 'user', body: 'x', status: 'working' }, // 発言に、返事の状態
             { ...base, role: 'assistant', body: 'x', status: 'queued', reply_to: ask!.id }, // 返事に、発言の状態
-            { ...base, role: 'assistant', body: 'x', status: 'done' }, // どの発言への返事かが無い
+            { ...base, role: 'user', body: 'x', reply_to: ask!.id }, // 発言が、ほかの発言を指す
             { ...base, role: 'system', body: 'x' }, // 知らない役割
         ]
         for (const row of cases) {

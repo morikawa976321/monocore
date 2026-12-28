@@ -33,6 +33,20 @@ export async function listChatMessagesChangedSince(
     return { data: data ?? [], error }
 }
 
+/** 家の PC の側から始めた、いちばん新しい1通(発言への返事ではない行)の時刻。無ければ null。未読の印に使う。 */
+export async function getLatestUnpromptedAt(
+    supabase: SupabaseClient<Database>,
+): Promise<{ data: string | null; error: Error | null }> {
+    const { data, error } = await supabase
+        .from('chat_messages')
+        .select('created_at')
+        .eq('role', 'assistant')
+        .is('reply_to', null)
+        .order('created_at', { ascending: false })
+        .limit(1)
+    return { data: data?.[0]?.created_at ?? null, error }
+}
+
 /**
  * 本人の発言を1通足す。指定できるのは本文だけ(role・status・user_id は DB の既定値で決まる。
  * supabase/migrations/20261224150000_add_chat_messages.sql)。

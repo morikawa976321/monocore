@@ -75,6 +75,18 @@ describe('groupTurns', () => {
         ])
     })
 
+    it('PC の側から始めた1通を、返事を待っている発言の答えにしない', () => {
+        const turns = groupTurns([
+            row({ id: 'a1' }),
+            row({ id: 'n1', role: 'assistant', status: 'done', reply_to: null }),
+            row({ id: 'r1', role: 'assistant', status: 'done', reply_to: 'a1' }),
+        ])
+        expect(turns.map((t) => [t.asks.map((m) => m.id), t.answer?.id ?? null])).toEqual([
+            [['a1'], 'r1'],
+            [[], 'n1'],
+        ])
+    })
+
     it('発言が読み込み範囲の外にある返事も落とさない', () => {
         const turns = groupTurns([row({ id: 'r0', role: 'assistant', status: 'done', reply_to: 'zz' }), row({ id: 'a1' })])
         expect(turns.map((t) => t.answer?.id ?? null)).toEqual(['r0', null])

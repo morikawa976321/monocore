@@ -1,8 +1,9 @@
-import { useLayoutEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import { Button } from '@/src/components/ui/Button'
 import { LoadingIndicator } from '@/src/components/ui/LoadingIndicator'
 import type { useChat } from '@/src/hooks/useChat'
 import { clockLabel, dayLabel, groupTurns, messageState, type ChatTurn } from '@/src/lib/chat/thread'
+import { latestUnpromptedAt, markSeen } from '@/src/lib/chat/unread'
 import type { ChatMessageRow } from '@/src/lib/supabase/queries/chatMessages'
 
 type Chat = ReturnType<typeof useChat>
@@ -127,6 +128,8 @@ function useStickToBottom(messages: ChatMessageRow[]) {
 export function ChatThread({ chat }: { chat: Chat }) {
     const scrollRef = useStickToBottom(chat.messages)
     const turns = groupTurns(chat.messages)
+    // 会話を出している画面が「見た」を記す(メニューの未読の印が消える)。置き場所を変えても、会話と一緒に動く。
+    useEffect(() => markSeen(latestUnpromptedAt(chat.messages)), [chat.messages])
     return (
         <div ref={scrollRef} className="h-full overflow-y-auto p-4 sm:px-6">
             <div className="mx-auto flex w-full max-w-6xl flex-col gap-12">

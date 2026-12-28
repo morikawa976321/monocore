@@ -58,6 +58,7 @@ AIコーディングエージェントは、本ガイドラインに記載され
   - 背景色 (Button / Badge etc.):
     - Light: `bg-amber-500` (Hover: `bg-amber-600`)
     - Dark: `bg-amber-500` (Hover: `bg-amber-400`) - ダークモードではHover時に少し明るくする
+    - 未読の印（メニューの Chat に付ける 8px の丸。`components/chat/UnreadDot`）も、この色
   - テキスト / アイコン:
     - Light: `text-amber-600`
     - Dark: `text-amber-400`

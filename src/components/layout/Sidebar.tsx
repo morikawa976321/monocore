@@ -12,6 +12,8 @@ import {
     MessageSquare,
 } from "lucide-react";
 import { ThemeToggle } from "./ThemeToggle";
+import { UnreadDot } from "@/src/components/chat/UnreadDot";
+import { useUnreadChat } from "@/src/hooks/useUnreadChat";
 import { createClient } from "@/src/lib/supabase/client";
 import { clearWeatherCache } from "@/src/lib/weather/cache";
 import { Button } from "@/src/components/ui/Button";
@@ -27,6 +29,7 @@ const MENU_ITEMS = [
 export function Sidebar() {
     const [isOpen, setIsOpen] = useState(false);
     const [isLoggingOut, setIsLoggingOut] = useState(false);
+    const hasUnreadChat = useUnreadChat();
 
     async function handleLogout() {
         setIsLoggingOut(true);
@@ -60,6 +63,7 @@ export function Sidebar() {
                             href={href}
                             icon={<Icon className="w-5 h-5 flex-shrink-0" />}
                             label={label}
+                            hasUnread={href === "/chat" && hasUnreadChat}
                         />
                     ))}
                 </div>
@@ -85,6 +89,7 @@ export function Sidebar() {
                 >
                     <Menu className="w-6 h-6" />
                 </Button>
+                {hasUnreadChat && !isOpen && <UnreadDot className="right-1 top-1" />}
             </div>
 
             {/* Mobile: オーバーレイ（メニュー外タップで閉じる） */}
@@ -126,6 +131,7 @@ export function Sidebar() {
                             href={href}
                             icon={<Icon className="w-5 h-5 flex-shrink-0" />}
                             label={label}
+                            hasUnread={href === "/chat" && hasUnreadChat}
                             showLabel
                             onNavigate={() => setIsOpen(false)}
                         />
@@ -140,12 +146,14 @@ const SidebarItem = ({
     href,
     icon,
     label,
+    hasUnread = false,
     showLabel = false,
     onNavigate,
 }: {
     href: string;
     icon: React.ReactNode;
     label: string;
+    hasUnread?: boolean;
     showLabel?: boolean;
     onNavigate?: () => void;
 }) => {
@@ -155,7 +163,10 @@ const SidebarItem = ({
             onClick={onNavigate}
             className="flex items-center gap-2 sm:gap-4 px-2 py-2 font-medium transition-colors rounded-sm text-neutral-700 dark:text-neutral-300 hover:bg-neutral-300 dark:hover:bg-neutral-700 hover:text-neutral-900 dark:hover:text-neutral-50 group-hover:px-4 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-neutral-400 dark:focus-visible:ring-neutral-600"
         >
-            <div className="flex items-center justify-center w-8 h-8 shrink-0">{icon}</div>
+            <div className="relative flex items-center justify-center w-8 h-8 shrink-0">
+                {icon}
+                {hasUnread && <UnreadDot className="right-0.5 top-0.5" />}
+            </div>
             <span
                 className={`whitespace-nowrap transition-opacity duration-150 ease-in-out ${
                     showLabel ? "opacity-100" : "opacity-0 group-hover:opacity-100"
