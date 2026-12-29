@@ -19,8 +19,10 @@ export default function ChatPage() {
     // スマホでソフトキーボードが出たら、見えている範囲に合わせて枠を縮める(下端の入力欄を隠さない)。
     const style = viewport ? { height: viewport.height, top: viewport.offsetTop } : undefined
 
+    // 枠は画面に固定する。body は 100vh(スマホではアドレスバー等が隠れたときの高さ)なので、バーが出ている間は
+    // ページ全体がその分だけスクロールできる。流れの中に置くと、見出しが上へ消えて入力欄の下に余白ができる。
     return (
-        <div className="relative flex h-screen flex-col bg-neutral-250 dark:bg-neutral-900" style={style}>
+        <div className="fixed inset-x-0 top-0 z-0 flex h-dvh flex-col bg-neutral-250 sm:left-12 dark:bg-neutral-900" style={style}>
             <PageHeader title="Chat">
                 {chat.error && <span className="text-sm text-amber-600 dark:text-amber-400">{chat.error}</span>}
             </PageHeader>
