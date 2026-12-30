@@ -124,6 +124,10 @@ def parse_agy_usage(payload):
     元は残量率(0〜1)なので 100 − 残量×100 の「使った割合」に直す。
     5時間枠が 100% 残のとき reset_time は「呼んだ時刻の5時間後」で意味が無い(実測 2026-12-10。
     3p-5h はそもそも欠ける)ので、その窓の resets_at は None にする。
+
+    `disabled: true` の窓は行にしない。週の枠を使い切ると agy は5時間枠を無効にし、残量率 1 を返す(実測 2026-12-30)。
+    そのまま直すと「0% 使用」になり、使えない枠が空いて見える。行を書かなければ observed_at が古いまま残り、
+    画面は最後の収集に無い窓として出さない(src/lib/usage/cards.ts の buildUsageCards)。agy の CLI もこの窓を出さない。
     """
     try:
         groups = payload["command"]["data"]["groups"]
@@ -135,6 +139,8 @@ def parse_agy_usage(payload):
             key = _AGY_KEYS.get(bucket.get("id"))
             fraction = bucket.get("remaining_fraction")
             if key is None or not isinstance(fraction, (int, float)) or isinstance(fraction, bool):
+                continue
+            if bucket.get("disabled") is True:
                 continue
             used = min(100.0, max(0.0, (1.0 - float(fraction)) * 100.0))
             reset_time = bucket.get("reset_time") or None

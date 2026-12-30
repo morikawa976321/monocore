@@ -172,6 +172,31 @@ class TestAgy:
         assert row["used_percent"] == pytest.approx(60.0)
         assert row["resets_at"] == "2026-12-10T10:00:00Z"
 
+    def test_disabled_5h_is_not_reported_as_unused(self):
+        # 週の枠を使い切ったときの実測(2026-12-30)。5時間枠は無効なのに残量率 1 で返る。
+        payload = {
+            "command": {
+                "data": {
+                    "groups": [
+                        {
+                            "name": "Claude and GPT models",
+                            "buckets": [
+                                {
+                                    "id": "3p-weekly",
+                                    "window": "weekly",
+                                    "remaining_fraction": 0,
+                                    "reset_time": "2026-12-30T12:35:40Z",
+                                },
+                                {"id": "3p-5h", "window": "5h", "disabled": True, "remaining_fraction": 1},
+                            ],
+                        }
+                    ]
+                }
+            }
+        }
+        rows = parse_agy_usage(payload)
+        assert [(r["window_key"], r["used_percent"]) for r in rows] == [("3p_week", 100.0)]
+
     def test_out_of_range_fraction_is_clamped_and_unknown_ids_ignored(self):
         payload = {
             "command": {
